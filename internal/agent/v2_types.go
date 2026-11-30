@@ -150,8 +150,8 @@ type V2GetObservationsResponse struct {
 // V2VariableObservations holds the observation table, selected source metadata, and ranked alternative
 // sources for one statistical variable.
 //
-// Data has columns [<sorted observation properties...>, "date", "value"], with numeric values parsed as
-// float64 and rows sorted by dimension values and date. SourceMetadata and AlternativeSources are omitted
+// Data has columns [<sorted observation properties...>, "date", "value"], with numeric values represented as
+// json.Number (preserving significant figures) and rows sorted by dimension values and date. SourceMetadata and AlternativeSources are omitted
 // when Data has no rows, and Note states why Data is empty.
 type V2VariableObservations struct {
 	Variable           *ObservationNode         `json:"variable"`

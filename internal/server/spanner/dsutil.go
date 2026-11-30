@@ -692,6 +692,7 @@ func dateValueToPointStat(dateValue *DateValue) (*pb.PointStat, error) {
 		Date:       dateValue.Date,
 		Value:      proto.Float64(floatVal),
 		Attributes: dateValue.Attributes,
+		RawValue:   proto.String(dateValue.Value),
 	}
 
 	return pointStat, nil
