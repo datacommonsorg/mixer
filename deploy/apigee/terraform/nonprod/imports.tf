@@ -33,11 +33,6 @@ import {
 }
 
 import {
-  to = module.apigee.google_apigee_endpoint_attachment.endpoint_attachments["datcom-bard-staging-website"]
-  id = "endpointAttachments/datcom-bard-staging-website"
-}
-
-import {
   to = apigee_proxy.api
   id = "api"
 }
@@ -50,11 +45,6 @@ import {
 import {
   to = apigee_product.datacommons-api-staging
   id = "datacommons-api-staging"
-}
-
-import {
-  to = apigee_product.datacommons-nl-api-staging
-  id = "datacommons-nl-api-staging"
 }
 
 import {
