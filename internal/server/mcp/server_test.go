@@ -53,7 +53,7 @@ func TestDocumentationHeaderHandling(t *testing.T) {
 			wantHealth: map[string]string{
 				"status":  "ok",
 				"service": "Data Commons MCP Server",
-				"version": "v1",
+				"version": "v2",
 				"gitHash": "dev-test-hash",
 			},
 		},
@@ -175,7 +175,6 @@ func TestToolsAndResourcesProtocol(t *testing.T) {
 	srv, err := NewDcMcpServer(context.Background(), &fakeAgentBackend{}, &ServerOptions{
 		SearchScope:    "base_and_custom",
 		DefaultVersion: DefaultVersionID,
-		EnablePreview:  true,
 	})
 	if err != nil {
 		t.Fatalf("NewDcMcpServer failed: %v", err)
@@ -183,7 +182,7 @@ func TestToolsAndResourcesProtocol(t *testing.T) {
 	ts := httptest.NewServer(srv)
 	defer ts.Close()
 
-	for _, routePath := range []string{"", "/v1"} {
+	for _, routePath := range []string{"/v1"} {
 		t.Run("route_"+routePath, func(t *testing.T) {
 			endpoint := ts.URL + routePath
 			tests := []struct {
@@ -319,13 +318,13 @@ func TestVersionRegistryValidation(t *testing.T) {
 		{
 			name:           "valid AllVersions registry with preview disabled",
 			versions:       AllVersions(),
-			defaultVersion: "v1",
+			defaultVersion: DefaultVersionID,
 			enablePreview:  false,
 		},
 		{
 			name:           "valid AllVersions registry with preview enabled",
 			versions:       AllVersions(),
-			defaultVersion: "v1",
+			defaultVersion: DefaultVersionID,
 			enablePreview:  true,
 		},
 		{
@@ -419,8 +418,11 @@ func TestVersionRegistryValidation(t *testing.T) {
 			wantErrSubstr:  `default MCP version "v2" is not an active mounted version`,
 		},
 		{
-			name:           "default version pointing to preview version fails when preview enabled",
-			versions:       AllVersions(),
+			name: "default version pointing to preview version fails when preview enabled",
+			versions: []VersionSpec{
+				{ID: "v1", Stage: StageStable},
+				{ID: "v2", Stage: StagePreview},
+			},
 			defaultVersion: "v2",
 			enablePreview:  true,
 			wantErrSubstr:  `default MCP version "v2" is not an active mounted version`,
@@ -467,6 +469,7 @@ func TestVersionRoutingAndSurfacePropagation(t *testing.T) {
 	tests := []struct {
 		name            string
 		versions        []VersionSpec
+		defaultVersion  string
 		enablePreview   bool
 		path            string
 		wantGetStatus   int
@@ -475,8 +478,9 @@ func TestVersionRoutingAndSurfacePropagation(t *testing.T) {
 		wantCallSurface string
 	}{
 		{
-			name:            "default /mcp alias routes to v1 with mcp-default surface",
+			name:            "default /mcp alias routes to configured v1 default with mcp-default surface",
 			versions:        versionsWithV2Preview,
+			defaultVersion:  "v1",
 			enablePreview:   false,
 			path:            "/",
 			wantGetStatus:   http.StatusOK,
@@ -487,6 +491,7 @@ func TestVersionRoutingAndSurfacePropagation(t *testing.T) {
 		{
 			name:            "explicit /mcp/v1 routes to v1 with mcp-v1 surface",
 			versions:        versionsWithV2Preview,
+			defaultVersion:  "v1",
 			enablePreview:   false,
 			path:            "/v1",
 			wantGetStatus:   http.StatusOK,
@@ -495,22 +500,25 @@ func TestVersionRoutingAndSurfacePropagation(t *testing.T) {
 			wantCallSurface: "mcp-v1",
 		},
 		{
-			name:          "/mcp/preview returns 404 when preview is disabled",
-			versions:      versionsWithV2Preview,
-			enablePreview: false,
-			path:          "/preview",
-			wantGetStatus: http.StatusNotFound,
+			name:           "/mcp/preview returns 404 when preview is disabled",
+			versions:       versionsWithV2Preview,
+			defaultVersion: "v1",
+			enablePreview:  false,
+			path:           "/preview",
+			wantGetStatus:  http.StatusNotFound,
 		},
 		{
-			name:          "preview-stage /mcp/v2 returns 404 when preview is disabled",
-			versions:      versionsWithV2Preview,
-			enablePreview: false,
-			path:          "/v2",
-			wantGetStatus: http.StatusNotFound,
+			name:           "preview-stage /mcp/v2 returns 404 when preview is disabled",
+			versions:       versionsWithV2Preview,
+			defaultVersion: "v1",
+			enablePreview:  false,
+			path:           "/v2",
+			wantGetStatus:  http.StatusNotFound,
 		},
 		{
 			name:            "/mcp/preview aliases StagePreview v2 when preview is enabled",
 			versions:        versionsWithV2Preview,
+			defaultVersion:  "v1",
 			enablePreview:   true,
 			path:            "/preview",
 			wantGetStatus:   http.StatusOK,
@@ -519,8 +527,17 @@ func TestVersionRoutingAndSurfacePropagation(t *testing.T) {
 			wantCallSurface: "mcp-preview",
 		},
 		{
+			name:           "preview-stage /mcp/v2 returns 404 even when preview is enabled",
+			versions:       versionsWithV2Preview,
+			defaultVersion: "v1",
+			enablePreview:  true,
+			path:           "/v2",
+			wantGetStatus:  http.StatusNotFound,
+		},
+		{
 			name:            "/mcp/preview falls back to latest StageStable v1 when no StagePreview version exists",
 			versions:        []VersionSpec{V1Spec()},
+			defaultVersion:  "v1",
 			enablePreview:   true,
 			path:            "/preview",
 			wantGetStatus:   http.StatusOK,
@@ -529,8 +546,42 @@ func TestVersionRoutingAndSurfacePropagation(t *testing.T) {
 			wantCallSurface: "mcp-preview",
 		},
 		{
-			name:            "/mcp/preview serves registered V2Spec when preview is enabled",
+			name:            "default /mcp alias serves registered V2Spec with mcp-default surface",
 			versions:        AllVersions(),
+			defaultVersion:  DefaultVersionID,
+			enablePreview:   false,
+			path:            "/",
+			wantGetStatus:   http.StatusOK,
+			wantVersion:     "v2",
+			wantToolCount:   len(V2Spec().Tools),
+			wantCallSurface: "mcp-default",
+		},
+		{
+			name:            "explicit /mcp/v2 serves registered V2Spec with mcp-v2 surface",
+			versions:        AllVersions(),
+			defaultVersion:  DefaultVersionID,
+			enablePreview:   false,
+			path:            "/v2",
+			wantGetStatus:   http.StatusOK,
+			wantVersion:     "v2",
+			wantToolCount:   len(V2Spec().Tools),
+			wantCallSurface: "mcp-v2",
+		},
+		{
+			name:            "explicit /mcp/v1 serves registered V1Spec with mcp-v1 surface",
+			versions:        AllVersions(),
+			defaultVersion:  DefaultVersionID,
+			enablePreview:   false,
+			path:            "/v1",
+			wantGetStatus:   http.StatusOK,
+			wantVersion:     "v1",
+			wantToolCount:   len(V1Spec().Tools),
+			wantCallSurface: "mcp-v1",
+		},
+		{
+			name:            "/mcp/preview falls back to registered V2Spec when preview is enabled",
+			versions:        AllVersions(),
+			defaultVersion:  DefaultVersionID,
 			enablePreview:   true,
 			path:            "/preview",
 			wantGetStatus:   http.StatusOK,
@@ -539,25 +590,28 @@ func TestVersionRoutingAndSurfacePropagation(t *testing.T) {
 			wantCallSurface: "mcp-preview",
 		},
 		{
-			name:          "registered V2Spec is not mounted at /mcp/v2 while in preview",
-			versions:      AllVersions(),
-			enablePreview: true,
-			path:          "/v2",
-			wantGetStatus: http.StatusNotFound,
+			name:           "/mcp/preview returns 404 for AllVersions when preview is disabled",
+			versions:       AllVersions(),
+			defaultVersion: DefaultVersionID,
+			enablePreview:  false,
+			path:           "/preview",
+			wantGetStatus:  http.StatusNotFound,
 		},
 		{
-			name:          "unknown version /mcp/v99 returns 404",
-			versions:      versionsWithV2Preview,
-			enablePreview: true,
-			path:          "/v99",
-			wantGetStatus: http.StatusNotFound,
+			name:           "unknown version /mcp/v99 returns 404",
+			versions:       versionsWithV2Preview,
+			defaultVersion: "v1",
+			enablePreview:  true,
+			path:           "/v99",
+			wantGetStatus:  http.StatusNotFound,
 		},
 		{
-			name:          "nested path /mcp/v1/extra returns 404",
-			versions:      versionsWithV2Preview,
-			enablePreview: true,
-			path:          "/v1/extra",
-			wantGetStatus: http.StatusNotFound,
+			name:           "nested path /mcp/v1/extra returns 404",
+			versions:       versionsWithV2Preview,
+			defaultVersion: "v1",
+			enablePreview:  true,
+			path:           "/v1/extra",
+			wantGetStatus:  http.StatusNotFound,
 		},
 	}
 
@@ -568,7 +622,7 @@ func TestVersionRoutingAndSurfacePropagation(t *testing.T) {
 				context.Background(),
 				backend,
 				&ServerOptions{
-					DefaultVersion: "v1",
+					DefaultVersion: tc.defaultVersion,
 					EnablePreview:  tc.enablePreview,
 					Versions:       tc.versions,
 				},
@@ -631,17 +685,15 @@ func TestVersionRoutingAndSurfacePropagation(t *testing.T) {
 	}
 }
 
-func TestV2PreviewSurface(t *testing.T) {
+func TestV2Surface(t *testing.T) {
 	srv, err := NewDcMcpServer(context.Background(), &fakeAgentBackend{}, &ServerOptions{
 		DefaultVersion: DefaultVersionID,
-		EnablePreview:  true,
 	})
 	if err != nil {
 		t.Fatalf("NewDcMcpServer failed: %v", err)
 	}
 	ts := httptest.NewServer(srv)
 	defer ts.Close()
-	endpoint := ts.URL + "/preview"
 
 	v2ServerMD, err := instructionsFS.ReadFile("instructions/v2/server.md")
 	if err != nil {
@@ -698,37 +750,41 @@ func TestV2PreviewSurface(t *testing.T) {
 		},
 	}
 
-	for i, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			respMap := sendJSONRPC(t, endpoint, tc.docHeader, map[string]any{
-				"jsonrpc": "2.0",
-				"id":      i + 1,
-				"method":  tc.method,
-				"params":  tc.params,
-			})
-			resObj, ok := respMap["result"].(map[string]any)
-			if !ok {
-				t.Fatalf("expected JSON-RPC result object, got: %+v", respMap)
-			}
-			got := resObj[tc.resultKey]
-			if tc.transform != nil {
-				got = tc.transform(got)
-			}
-			if diff := cmp.Diff(tc.want, got); diff != "" {
-				t.Errorf("%s result.%s diff (-want +got):\n%s", tc.method, tc.resultKey, diff)
+	for _, routePath := range []string{"", "/v2"} {
+		t.Run("route_"+routePath, func(t *testing.T) {
+			endpoint := ts.URL + routePath
+			for i, tc := range tests {
+				t.Run(tc.name, func(t *testing.T) {
+					respMap := sendJSONRPC(t, endpoint, tc.docHeader, map[string]any{
+						"jsonrpc": "2.0",
+						"id":      i + 1,
+						"method":  tc.method,
+						"params":  tc.params,
+					})
+					resObj, ok := respMap["result"].(map[string]any)
+					if !ok {
+						t.Fatalf("expected JSON-RPC result object, got: %+v", respMap)
+					}
+					got := resObj[tc.resultKey]
+					if tc.transform != nil {
+						got = tc.transform(got)
+					}
+					if diff := cmp.Diff(tc.want, got); diff != "" {
+						t.Errorf("%s result.%s diff (-want +got):\n%s", tc.method, tc.resultKey, diff)
+					}
+				})
 			}
 		})
 	}
 }
 
-func TestV2PreviewResolveEntitiesCall(t *testing.T) {
+func TestV2ResolveEntitiesCall(t *testing.T) {
 	backend := &fakeAgentBackend{v2ResolveResp: &agent.V2ResolveEntitiesResponse{ResolvedEntities: &agent.Table{
 		Columns: []string{"query", "dcid", "name", "types"},
 		Rows:    [][]any{{"California", "geoId/06", "California", []string{"State"}}},
 	}}}
 	srv, err := NewDcMcpServer(context.Background(), backend, &ServerOptions{
 		DefaultVersion: DefaultVersionID,
-		EnablePreview:  true,
 	})
 	if err != nil {
 		t.Fatalf("NewDcMcpServer failed: %v", err)
@@ -736,7 +792,7 @@ func TestV2PreviewResolveEntitiesCall(t *testing.T) {
 	ts := httptest.NewServer(srv)
 	defer ts.Close()
 
-	respMap := sendJSONRPC(t, ts.URL+"/preview", "", map[string]any{
+	respMap := sendJSONRPC(t, ts.URL+"/v2", "", map[string]any{
 		"jsonrpc": "2.0",
 		"id":      1,
 		"method":  "tools/call",
@@ -764,8 +820,8 @@ func TestV2PreviewResolveEntitiesCall(t *testing.T) {
 	if diff := cmp.Diff(wantStructured, textJSON); diff != "" {
 		t.Errorf("text content diff (-want +got):\n%s", diff)
 	}
-	if backend.lastSurface != "mcp-preview" {
-		t.Errorf("backend surface = %q, want %q", backend.lastSurface, "mcp-preview")
+	if backend.lastSurface != "mcp-v2" {
+		t.Errorf("backend surface = %q, want %q", backend.lastSurface, "mcp-v2")
 	}
 	wantReq := &agent.V2ResolveEntitiesRequest{Entities: []*agent.V2EntityQuery{{Name: "California"}}}
 	if diff := cmp.Diff(wantReq, backend.lastV2ResolveReq); diff != "" {
@@ -773,7 +829,7 @@ func TestV2PreviewResolveEntitiesCall(t *testing.T) {
 	}
 }
 
-func TestV2PreviewGetObservationsCall(t *testing.T) {
+func TestV2GetObservationsCall(t *testing.T) {
 	altCount := int32(2)
 	backend := &fakeAgentBackend{v2ObservationsResp: &agent.V2GetObservationsResponse{
 		EntityMetadata: &agent.Table{
@@ -804,7 +860,6 @@ func TestV2PreviewGetObservationsCall(t *testing.T) {
 	}}
 	srv, err := NewDcMcpServer(context.Background(), backend, &ServerOptions{
 		DefaultVersion: DefaultVersionID,
-		EnablePreview:  true,
 	})
 	if err != nil {
 		t.Fatalf("NewDcMcpServer failed: %v", err)
@@ -812,7 +867,7 @@ func TestV2PreviewGetObservationsCall(t *testing.T) {
 	ts := httptest.NewServer(srv)
 	defer ts.Close()
 
-	respMap := sendJSONRPC(t, ts.URL+"/preview", "", map[string]any{
+	respMap := sendJSONRPC(t, ts.URL+"/v2", "", map[string]any{
 		"jsonrpc": "2.0",
 		"id":      1,
 		"method":  "tools/call",
@@ -859,8 +914,8 @@ func TestV2PreviewGetObservationsCall(t *testing.T) {
 	if diff := cmp.Diff(wantStructured, result["structuredContent"]); diff != "" {
 		t.Errorf("structuredContent diff (-want +got):\n%s", diff)
 	}
-	if backend.lastSurface != "mcp-preview" {
-		t.Errorf("backend surface = %q, want %q", backend.lastSurface, "mcp-preview")
+	if backend.lastSurface != "mcp-v2" {
+		t.Errorf("backend surface = %q, want %q", backend.lastSurface, "mcp-v2")
 	}
 	wantReq := &agent.V2GetObservationsRequest{
 		VariableDcids:  []string{"Count_Person"},
