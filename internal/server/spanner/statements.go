@@ -100,8 +100,8 @@ var statements = struct {
 	getEventCollectionDcids string
 	// Fetch events for a given type, location and date, along with magnitude property.
 	getEventCollectionDcidsWithMagnitude string
-	// Filter nodes by existence in node_types.
-	nodeTypeExistence string
+	// Filter vector search candidates to nodes with any of @node_types.
+	nodeTypeFilter string
 	// Search nodes using vector search.
 	vectorSearchNode string
 	// Filter nodes by type.
@@ -492,21 +492,21 @@ OR CreationTimestamp > (
 				LIMIT @row_limit
 			) AS children
 		FROM UNNEST(@ancestors) AS a`,
-	nodeTypeExistence: `
-			AND EXISTS (
-				SELECT 1 FROM UNNEST(node_types) AS t WHERE t IN UNNEST(@node_types)
-			)`,
+	nodeTypeFilter: `
+				AND ARRAY_INCLUDES_ANY(node_types, @node_types)`,
 	// vectorSearchNode searches for nodes using vector similarity.
-	// The inner query keeps only the predicates the vector index can serve (the
-	// null check and the embedding label), so Spanner runs an approximate nearest
-	// neighbour scan over the index. A predicate on node_types, which the index
-	// does not hold, makes the optimiser drop the index and compute the exact
-	// distance for every row. The threshold and type filters therefore run on
-	// the @candidate_limit nearest rows in the outer query.
+	// The inner query is an approximate nearest neighbour scan over the vector
+	// index, limited to @candidate_limit rows. Its node type filter is a plain
+	// predicate on node_types that Spanner can evaluate in the index leaf scan
+	// when the index stores node_types. The EXISTS/UNNEST form would make Spanner
+	// drop the vector index. When the index does not store node_types the filter
+	// still returns correct results but runs after the back-join to the base table.
+	// The outer query applies the similarity threshold and orders by exact cosine
+	// similarity.
 	// %[1]s: Embedding table name (e.g., `NodeEmbedding`).
 	// %[2]s: JSON options for APPROX_COSINE_DISTANCE (e.g., {"num_leaves_to_search": 20}).
 	// %[3]s: Cosine similarity threshold formatted as float (e.g., 0.60).
-	// %[4]s: Optional node type filter clause (nodeTypeExistence when nodeTypes is non-empty, or "" otherwise).
+	// %[4]s: Optional node type filter clause (nodeTypeFilter when nodeTypes is non-empty, or "" otherwise).
 	vectorSearchNode: `		SELECT
 			subject_id,
 			name,
@@ -522,13 +522,13 @@ OR CreationTimestamp > (
 				%[1]s
 			WHERE
 				embeddings IS NOT NULL
-				AND embedding_label = @embedding_label
+				AND embedding_label = @embedding_label%[4]s
 			ORDER BY
 				APPROX_COSINE_DISTANCE(@embeddings, embeddings, options => JSON '%[2]s')
 			LIMIT @candidate_limit
 		)
 		WHERE
-			cosine_similarity >= %[3]s%[4]s
+			cosine_similarity >= %[3]s
 		ORDER BY
 			cosine_similarity DESC
 		LIMIT @limit`,
