@@ -495,14 +495,16 @@ OR CreationTimestamp > (
 	nodeTypeFilter: `
 				AND ARRAY_INCLUDES_ANY(node_types, @node_types)`,
 	// vectorSearchNode searches for nodes using vector similarity.
-	// The inner query is an approximate nearest neighbour scan over the vector
-	// index, limited to @candidate_limit rows. Its node type filter is a plain
-	// predicate on node_types that Spanner can evaluate in the index leaf scan
-	// when the index stores node_types. The EXISTS/UNNEST form would make Spanner
-	// drop the vector index. When the index does not store node_types the filter
-	// still returns correct results but runs after the back-join to the base table.
-	// The outer query applies the similarity threshold and orders by exact cosine
-	// similarity.
+	// The inner query is an approximate nearest neighbour search. It reads only
+	// the rows in the num_leaves_to_search nearest leaves of the vector index and
+	// returns up to @candidate_limit of them. The label and node type filters
+	// apply within those leaves, so a label or type with few rows near the query
+	// vector can return fewer than @limit rows. The type filter uses
+	// ARRAY_INCLUDES_ANY, which keeps the vector index, where EXISTS over
+	// UNNEST(node_types) makes Spanner drop it. Spanner evaluates the type filter
+	// in the leaf scan when the index stores node_types, and after the back-join
+	// to the base table otherwise. The outer query applies the similarity
+	// threshold and orders by exact cosine similarity.
 	// %[1]s: Embedding table name (e.g., `NodeEmbedding`).
 	// %[2]s: JSON options for APPROX_COSINE_DISTANCE (e.g., {"num_leaves_to_search": 20}).
 	// %[3]s: Cosine similarity threshold formatted as float (e.g., 0.60).
