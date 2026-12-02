@@ -61,7 +61,7 @@ If the mixer instance to be tested lives as a k8s service that is not exposed to
 3.  Build a new image and stored it in [AR](https://cloud.google.com/artifact-registry/docs)(Below assumes that you are in the loadtesting dir.).
 
     ```sh
-    gcloud builds submit --project=datcom-ci --tag=us-docker.pkg.dev/datcom-ci/mixer/loadtester:v3
+    gcloud builds submit --project=datcom-ci --tag=us-docker.pkg.dev/datcom-ci/datcom-tools/mixer-loadtester:v3
     ```
 
 4.  Increment both the image tag version in pod.yaml and the cloud build command above. Submit all changes into 1 PR.
