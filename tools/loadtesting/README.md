@@ -8,7 +8,9 @@ The specific APIs that are called are defined by a [locustfile](https://docs.loc
 
 If the mixer instance to be tested lives as a k8s service that is not exposed to the internet, we can run a containerized version in the same cluster.
 
-1.  Make sure that the k8s credentials are configured. In the GCP Console, go to **GKE Home Page > Clusters > Select Cluster > Connect** to copy the exact command, which looks like:
+1.  Configure your k8s credentials for the target cluster.
+
+    In the GCP Console, go to **GKE Home Page > Clusters**, *select the cluster you want to test*, and click **Connect** to copy the command, which looks like:
 
     ```sh
     gcloud container clusters get-credentials <cluster> --region <region> --project <datcom-*>
@@ -19,51 +21,61 @@ If the mixer instance to be tested lives as a k8s service that is not exposed to
     kubectl config current-context
     ```
 
-2.  Deploy the pod into the same namespace as Mixer (typically `mixer` for standalone Mixer clusters or `website` for Website clusters; run `kubectl get svc -A | grep mixer` to confirm).
+2.  Select an image tag and target namespace.
 
-    To check available image tags:
+    Check available tags in [Artifact Registry](https://console.cloud.google.com/artifacts/docker/datcom-ci/us/datcom-tools/mixer-loadtester?project=datcom-ci), list them with the CLI below, or [build a new image](#making-changes-to-this-tool):
+
     ```sh
     gcloud artifacts docker tags list us-docker.pkg.dev/datcom-ci/datcom-tools/mixer-loadtester
     ```
 
-    Start the loadtester pod:
+    The loadtester pod must run in the same namespace as Mixer. Standalone Mixer clusters typically use `mixer`, and Website clusters typically use `website`. Run `kubectl get namespaces` to see the namespaces in your cluster.
+
+    Set your tag and namespace:
     ```sh
-    kubectl -n <mixer namespace> run mixer-loadtester \
-      --image=us-docker.pkg.dev/datcom-ci/datcom-tools/mixer-loadtester:<TAG> \
+    export TAG=<TAG>
+    export NAMESPACE=<NAMESPACE>
+    ```
+
+3.  Deploy the loadtester pod:
+
+    ```sh
+    kubectl -n "$NAMESPACE" run mixer-loadtester \
+      --image="us-docker.pkg.dev/datcom-ci/datcom-tools/mixer-loadtester:$TAG" \
       --port=8089
     ```
 
-3.  Make sure the pod is running with `kubectl -n <mixer namespace> get pod mixer-loadtester`. Output below means successful.
+4.  Make sure the pod is running with `kubectl -n "$NAMESPACE" get pod mixer-loadtester`. Output below means successful.
 
     ```sh
     NAME                                           READY   STATUS    RESTARTS      AGE
     mixer-loadtester                               1/1     Running   0             0m
     ```
 
-4.  Forward loadtester port to localhost.
+5.  Forward loadtester port to localhost.
 
     ```sh
-    kubectl -n <mixer namespace> port-forward mixer-loadtester 8089:8089
+    kubectl -n "$NAMESPACE" port-forward mixer-loadtester 8089:8089
     ```
 
-5.  Go to http://localhost:8089/ in browser. You should see the locust UI.
+6.  Go to http://localhost:8089/ in browser. You should see the locust UI.
 
-6.  Click "New", set the parameters (described below).
+7.  Click "New" and set the parameters:
 
-| Parameter | Definition |
-| :---: | :---: | 
-| Number of users  | Peak number of users. Note the behavior of each user is specified by a locustfile. 100 is a good default. |
-| Ramp up  | Number of users added per second. This value is recommended to be <5. |
-| Host  | http:// + select from result of `kubectl -n <mixer namespace> get svc`. |
+    | Parameter | Definition |
+    | :--- | :--- |
+    | Number of users | Peak number of users. Note the behavior of each user is specified by a locustfile. 100 is a good default. |
+    | Ramp up | Number of users added per second. This value is recommended to be <5. |
+    | Host | `http://` + the Mixer service name from `kubectl -n <NAMESPACE> get svc` in a second terminal, since `port-forward` blocks the first. |
 
-7. You can optionally set the run time under the "Advanced options".
+8.  You can optionally set the run time under the "Advanced options".
 
-8. Click "Start" to start sending requests.
+9.  Click "Start" to start sending requests.
 
-9. Delete the pod when finished so it is not left running in the cluster:
+10. Delete the pod when finished so it is not left running in the cluster:
 
     ```sh
-    kubectl -n <mixer namespace> delete pod mixer-loadtester
+    kubectl -n "$NAMESPACE" delete pod mixer-loadtester
     ```
 
 ## Making changes to this tool
@@ -76,7 +88,7 @@ If the mixer instance to be tested lives as a k8s service that is not exposed to
 
 2.  After desired changes (most likely edit/add of a locustfile), you may want to change the default locust file inside `Dockerfile`.
 
-3.  Build a new image and store it in [AR](https://cloud.google.com/artifact-registry/docs) (below assumes that you are in the `tools/loadtesting` dir):
+3.  From the `tools/loadtesting` directory, build and push a new image to [Artifact Registry](https://cloud.google.com/artifact-registry/docs):
 
     ```sh
     gcloud builds submit --project=datcom-ci --tag=us-docker.pkg.dev/datcom-ci/datcom-tools/mixer-loadtester:<NEW_TAG>
