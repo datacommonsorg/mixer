@@ -634,7 +634,7 @@ func GetEventCollectionDcidsQuery(placeID, eventType, date string) *spanner.Stat
 // vector search reads per requested row. The index scan is approximate, so
 // reading only @limit candidates drops some of the exact top @limit; reading
 // twice as many reproduced the exact top 100 on the DFO graph. The surplus also
-// leaves room for rows the threshold and node type filters remove.
+// leaves room for rows the threshold filter removes.
 const vectorSearchCandidateFactor = 2
 
 // VectorSearchQuery returns a Spanner statement to search nodes using vector similarity.
@@ -648,7 +648,7 @@ func VectorSearchQuery(tableName string, limit int, embeddings []float64, numLea
 	}
 	var nodeTypeCondition string
 	if len(nodeTypes) > 0 {
-		nodeTypeCondition = statements.nodeTypeExistence
+		nodeTypeCondition = statements.nodeTypeFilter
 		params["node_types"] = nodeTypes
 	}
 	return &spanner.Statement{
