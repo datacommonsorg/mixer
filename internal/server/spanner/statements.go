@@ -497,23 +497,40 @@ OR CreationTimestamp > (
 				SELECT 1 FROM UNNEST(node_types) AS t WHERE t IN UNNEST(@node_types)
 			)`,
 	// vectorSearchNode searches for nodes using vector similarity.
+	// The inner query keeps only the predicates the vector index can serve (the
+	// null check and the embedding label), so Spanner runs an approximate nearest
+	// neighbour scan over the index. A predicate on node_types, which the index
+	// does not hold, makes the optimiser drop the index and compute the exact
+	// distance for every row. The threshold and type filters therefore run on
+	// the @candidate_limit nearest rows in the outer query.
 	// %[1]s: Embedding table name (e.g., `NodeEmbedding`).
 	// %[2]s: JSON options for APPROX_COSINE_DISTANCE (e.g., {"num_leaves_to_search": 20}).
 	// %[3]s: Cosine similarity threshold formatted as float (e.g., 0.60).
 	// %[4]s: Optional node type filter clause (nodeTypeExistence when nodeTypes is non-empty, or "" otherwise).
 	vectorSearchNode: `		SELECT
 			subject_id,
-			JSON_VALUE(embedding_content.name) AS name,
+			name,
 			node_types AS types,
-			1 - COSINE_DISTANCE(@embeddings, embeddings) AS cosine_similarity
-		FROM
-			%[1]s
+			cosine_similarity
+		FROM (
+			SELECT
+				subject_id,
+				JSON_VALUE(embedding_content.name) AS name,
+				node_types,
+				1 - COSINE_DISTANCE(@embeddings, embeddings) AS cosine_similarity
+			FROM
+				%[1]s
+			WHERE
+				embeddings IS NOT NULL
+				AND embedding_label = @embedding_label
+			ORDER BY
+				APPROX_COSINE_DISTANCE(@embeddings, embeddings, options => JSON '%[2]s')
+			LIMIT @candidate_limit
+		)
 		WHERE
-			embeddings IS NOT NULL
-			AND embedding_label = @embedding_label
-			AND COSINE_DISTANCE(@embeddings, embeddings) <= 1 - %[3]s%[4]s
+			cosine_similarity >= %[3]s%[4]s
 		ORDER BY
-			APPROX_COSINE_DISTANCE(@embeddings, embeddings, options => JSON '%[2]s')
+			cosine_similarity DESC
 		LIMIT @limit`,
 	checkSVSourceExistence: `		SELECT DISTINCT c.key AS variable, e2.object_id AS source
 		FROM KeyValueStore c

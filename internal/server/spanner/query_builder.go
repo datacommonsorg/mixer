@@ -630,12 +630,20 @@ func GetEventCollectionDcidsQuery(placeID, eventType, date string) *spanner.Stat
 	}
 }
 
+// vectorSearchCandidateFactor sets how many approximate nearest neighbours the
+// vector search reads per requested row. The index scan is approximate, so
+// reading only @limit candidates drops some of the exact top @limit; reading
+// twice as many reproduced the exact top 100 on the DFO graph. The surplus also
+// leaves room for rows the threshold and node type filters remove.
+const vectorSearchCandidateFactor = 2
+
 // VectorSearchQuery returns a Spanner statement to search nodes using vector similarity.
 func VectorSearchQuery(tableName string, limit int, embeddings []float64, numLeaves int, threshold float64, nodeTypes []string, embeddingLabel string) *spanner.Statement {
 	optionsJSON := fmt.Sprintf(`{"num_leaves_to_search": %d}`, numLeaves)
 	params := map[string]interface{}{
 		"embeddings":      embeddings,
 		"limit":           limit,
+		"candidate_limit": limit * vectorSearchCandidateFactor,
 		"embedding_label": embeddingLabel,
 	}
 	var nodeTypeCondition string
