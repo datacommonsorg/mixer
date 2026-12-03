@@ -84,35 +84,54 @@ resource "google_compute_url_map" "apigee_lb_url_map" {
   }
 }
 
-resource "google_compute_backend_service" "api_esp_backend_service" {
-  connection_draining_timeout_sec = 0
+resource "google_compute_url_map" "apigee_http_redirect" {
+  name = "apigee-http-redirect"
+
+  default_url_redirect {
+    https_redirect         = true
+    redirect_response_code = "PERMANENT_REDIRECT"
+    strip_query            = false
+  }
+}
+
+resource "google_compute_target_http_proxy" "apigee_http_proxy" {
+  name    = var.apigee_http_proxy_name
+  url_map = google_compute_url_map.apigee_http_redirect.id
+
+  lifecycle {
+    prevent_destroy = true
+  }
+}
+
+module "cloud_armor" {
+  source = "../modules/cloud_armor"
+}
+
+resource "google_compute_backend_service" "apigee_backend_service" {
+  name                            = var.apigee_backend_service_name
   load_balancing_scheme           = "EXTERNAL_MANAGED"
   locality_lb_policy              = "ROUND_ROBIN"
-
-  log_config {
-    enable      = true
-    sample_rate = 1
-  }
-
-  name             = "api-esp-backend-service"
-  port_name        = "http"
-  protocol         = "HTTPS"
-  session_affinity = "NONE"
-  timeout_sec      = 30
+  port_name                       = "http"
+  protocol                        = "HTTPS"
+  session_affinity                = "NONE"
+  timeout_sec                     = 86400
+  connection_draining_timeout_sec = 0
+  security_policy                 = module.cloud_armor.self_link
 
   backend {
-    group = google_compute_global_network_endpoint_group.api_esp_neg.id
+    balancing_mode  = "UTILIZATION"
+    capacity_scaler = 1
+    group           = "projects/${var.project_id}/regions/us-central1/networkEndpointGroups/${var.apigee_neg_name}"
   }
-}
 
-resource "google_compute_global_network_endpoint_group" "api_esp_neg" {
-  name                  = "api-esp-neg"
-  network_endpoint_type = "INTERNET_FQDN_PORT"
-}
+  log_config {
+    enable        = true
+    optional_mode = "EXCLUDE_ALL_OPTIONAL"
+    sample_rate   = 1
+  }
 
-resource "google_compute_global_network_endpoint" "api_esp_endpoint" {
-  global_network_endpoint_group = google_compute_global_network_endpoint_group.api_esp_neg.id
-  fqdn                          = var.api_esp_hostname
-  port                          = 443
+  lifecycle {
+    prevent_destroy = true
+  }
 }
 

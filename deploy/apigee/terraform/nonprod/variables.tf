@@ -34,13 +34,19 @@ variable "apigee_lb_url_map_name" {
   type = string
 }
 
-# Hostname for the Mixer API once it is proxied by Apigee.
-variable "api_hostname" {
+# Name of the target HTTP proxy associated with the load balancer created during
+# Apigee one-click provisioning.
+variable "apigee_http_proxy_name" {
   type = string
 }
 
-# Hostname that permanently points to Mixer API's Cloud Endpoints deployment.
-variable "api_esp_hostname" {
+# Name of the Apigee PSC network endpoint group attached to the backend service.
+variable "apigee_neg_name" {
+  type = string
+}
+
+# Hostname for the Mixer API once it is proxied by Apigee.
+variable "api_hostname" {
   type = string
 }
 
