@@ -68,6 +68,9 @@ If the mixer instance to be tested lives as a k8s service that is not exposed to
     | Ramp up | Number of users added per second. This value is recommended to be <5. |
     | Host | `http://` + the Mixer service name from `kubectl -n <NAMESPACE> get svc` in a second terminal, since `port-forward` blocks the first. |
 
+    > [!NOTE]
+    > **As of 2026-12-02:** `v2_observation.py` does not send an `X-API-Key` header. It works out of the box against internal Mixer services in Website clusters (`website` namespace), which do not require an API key. Standalone API Mixer services (`mixer` namespace) route through ESP and will return `401 Unauthorized` unless your locustfile includes an `X-API-Key` header.
+
 8.  You can optionally set the run time under the "Advanced options".
 
 9.  Click "Start" to start sending requests.
