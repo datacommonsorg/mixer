@@ -3,6 +3,7 @@ package log
 import (
 	"fmt"
 	"log/slog"
+	"strings"
 	"time"
 
 	pb "github.com/datacommonsorg/mixer/internal/proto"
@@ -190,6 +191,37 @@ func MakeStatVarLogs(observationResponse *pbv2.ObservationResponse) ([]*StatVarL
 }
 
 
+// maxSurfaceLength caps the length of the client-provided surface value in usage logs.
+const maxSurfaceLength = 64
+
+// invalidSurface is logged when a non-empty surface contains no allowed characters.
+const invalidSurface = "invalid"
+
+// SanitizeSurface normalizes the client-provided x-surface header before it is written to usage logs.
+// The value is untrusted free text, so we keep only the leading run of allowed characters
+// ([A-Za-z0-9._-]), cap it at maxSurfaceLength, and return "invalid" when a non-empty value has no
+// allowed prefix. An empty surface is preserved, because it identifies public API calls.
+// Examples: "website" -> "website", "mcp-1.4.0" -> "mcp-1.4.0", "website,u=4" -> "website".
+func SanitizeSurface(surface string) string {
+	if surface == "" {
+		return ""
+	}
+	end := strings.IndexFunc(surface, func(r rune) bool {
+		return !((r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') ||
+			r == '.' || r == '_' || r == '-')
+	})
+	if end == -1 {
+		end = len(surface)
+	}
+	if end > maxSurfaceLength {
+		end = maxSurfaceLength
+	}
+	if end == 0 {
+		return invalidSurface
+	}
+	return surface[:end]
+}
+
 // Writes a structured log to stdout, which is ingested by GCP cloud logging to track mixer usage.
 // Currently only used by the v2/observation endpoint.
 func WriteUsageLog(surface string, isRemote bool, observationResponse *pbv2.ObservationResponse, queryType shared.QueryType, responseId string) {
@@ -199,7 +231,7 @@ func WriteUsageLog(surface string, isRemote bool, observationResponse *pbv2.Obse
 	logEntry := UsageLog{
 		PlaceTypes: placeTypes,
 		Feature: Feature{
-			Surface:    surface,
+			Surface:    SanitizeSurface(surface),
 			IsRemote: isRemote,
 		},
 		QueryType: string(queryType),
