@@ -6,3 +6,5 @@ apigee_http_proxy_name = "apigee-lb-tp3ipprx5yg1-target-proxy"
 apigee_neg_name = "apigee-us-central1-fagxb8k7r6e1"
 
 api_hostname = "staging.api.datacommons.org"
+
+cloud_armor_preview = true

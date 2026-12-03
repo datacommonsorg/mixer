@@ -12,3 +12,5 @@ nl_psc_project = "datcom-datagemma"
 nl_psc_service_name = "website"
 
 include_proxies = true
+
+cloud_armor_preview = true

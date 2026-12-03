@@ -104,16 +104,18 @@ resource "google_compute_target_http_proxy" "apigee_http_proxy" {
 }
 
 module "cloud_armor" {
-  source = "../modules/cloud_armor"
+  source  = "../modules/cloud_armor"
+  preview = var.cloud_armor_preview
 }
 
 resource "google_compute_backend_service" "apigee_backend_service" {
-  name                            = var.apigee_backend_service_name
-  load_balancing_scheme           = "EXTERNAL_MANAGED"
-  locality_lb_policy              = "ROUND_ROBIN"
-  port_name                       = "http"
-  protocol                        = "HTTPS"
-  session_affinity                = "NONE"
+  name                  = var.apigee_backend_service_name
+  load_balancing_scheme = "EXTERNAL_MANAGED"
+  locality_lb_policy    = "ROUND_ROBIN"
+  port_name             = "http"
+  protocol              = "HTTPS"
+  session_affinity      = "NONE"
+  # Matches imported live value and proxy_endpoints/api.xml's streaming cap; api.template.xml and ESP enforce 300s.
   timeout_sec                     = 86400
   connection_draining_timeout_sec = 0
   security_policy                 = module.cloud_armor.self_link

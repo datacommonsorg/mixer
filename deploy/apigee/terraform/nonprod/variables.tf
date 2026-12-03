@@ -54,3 +54,9 @@ variable "api_hostname" {
 variable "deployment_service_account" {
   type = string
 }
+
+# Whether Cloud Armor rate limit and WAF rules run in preview (log-only) mode.
+variable "cloud_armor_preview" {
+  type    = bool
+  default = true
+}
