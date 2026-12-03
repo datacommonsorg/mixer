@@ -197,6 +197,18 @@ const maxSurfaceLength = 64
 // invalidSurface is logged when a non-empty surface contains no allowed characters.
 const invalidSurface = "invalid"
 
+// isAllowedSurfaceRune reports whether r may appear in a logged surface value.
+func isAllowedSurfaceRune(r rune) bool {
+	switch {
+	case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9':
+		return true
+	case r == '.' || r == '_' || r == '-':
+		return true
+	default:
+		return false
+	}
+}
+
 // SanitizeSurface normalizes the client-provided x-surface header before it is written to usage logs.
 // The value is untrusted free text, so we keep only the leading run of allowed characters
 // ([A-Za-z0-9._-]), cap it at maxSurfaceLength, and return "invalid" when a non-empty value has no
@@ -206,10 +218,7 @@ func SanitizeSurface(surface string) string {
 	if surface == "" {
 		return ""
 	}
-	end := strings.IndexFunc(surface, func(r rune) bool {
-		return !((r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') ||
-			r == '.' || r == '_' || r == '-')
-	})
+	end := strings.IndexFunc(surface, func(r rune) bool { return !isAllowedSurfaceRune(r) })
 	if end == -1 {
 		end = len(surface)
 	}
