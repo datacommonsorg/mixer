@@ -36,6 +36,11 @@ resource "google_compute_url_map" "apigee_lb" {
     }
   }
 
+  host_rule {
+    hosts        = [var.auth_hostname]
+    path_matcher = "matcher-auth"
+  }
+
   dynamic "path_matcher" {
     for_each = local.apigee_matchers
     iterator = each
@@ -74,6 +79,41 @@ resource "google_compute_url_map" "apigee_lb" {
             backend_service = local.apigee_service_id
             weight          = 100
           }
+        }
+      }
+    }
+  }
+
+  path_matcher {
+    default_service = var.auth_backend_service_id
+    name            = "matcher-auth"
+
+    route_rules {
+      match_rules {
+        full_path_match = "/oauth/callback"
+      }
+
+      priority = 1
+
+      route_action {
+        weighted_backend_services {
+          backend_service = var.auth_callback_backend_service_id
+          weight          = 100
+        }
+      }
+    }
+
+    route_rules {
+      match_rules {
+        prefix_match = "/"
+      }
+
+      priority = 2
+
+      route_action {
+        weighted_backend_services {
+          backend_service = var.auth_backend_service_id
+          weight          = 100
         }
       }
     }

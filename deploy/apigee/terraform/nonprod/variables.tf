@@ -48,3 +48,18 @@ variable "api_esp_hostname" {
 variable "deployment_service_account" {
   type = string
 }
+
+# Hostname for the staging datcom-auth OAuth service routed through this LB.
+variable "auth_hostname" {
+  type = string
+}
+
+# Cross-project backend service ID for staging datcom-auth (request logging on).
+variable "auth_backend_service_id" {
+  type = string
+}
+
+# Cross-project backend service ID for staging datcom-auth /oauth/callback (request logging off).
+variable "auth_callback_backend_service_id" {
+  type = string
+}
