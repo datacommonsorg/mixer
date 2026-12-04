@@ -19,6 +19,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -983,6 +984,175 @@ func TestToolErrorForLLM(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestMCPRequestBodySizeLimit(t *testing.T) {
+	srv, err := NewDcMcpServer(context.Background(), &fakeAgentBackend{}, nil)
+	if err != nil {
+		t.Fatalf("NewDcMcpServer failed: %v", err)
+	}
+
+	var gotContentLength int64
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotContentLength = r.ContentLength
+		srv.ServeHTTP(w, r)
+	}))
+	defer ts.Close()
+
+	tests := []struct {
+		name              string
+		method            string
+		path              string
+		accept            string
+		bodyBytes         int
+		chunked           bool
+		wantStatus        int
+		wantJSONRPCResult bool
+	}{
+		{
+			name:              "normal POST under 1 MiB succeeds",
+			method:            http.MethodPost,
+			path:              "/",
+			bodyBytes:         1024,
+			wantStatus:        http.StatusOK,
+			wantJSONRPCResult: true,
+		},
+		{
+			name:              "POST at exact 1 MiB limit with Content-Length succeeds",
+			method:            http.MethodPost,
+			path:              "/",
+			bodyBytes:         int(maxMCPRequestBodyBytes),
+			wantStatus:        http.StatusOK,
+			wantJSONRPCResult: true,
+		},
+		{
+			name:              "chunked POST at exact 1 MiB limit succeeds",
+			method:            http.MethodPost,
+			path:              "/",
+			bodyBytes:         int(maxMCPRequestBodyBytes),
+			chunked:           true,
+			wantStatus:        http.StatusOK,
+			wantJSONRPCResult: true,
+		},
+		{
+			name:       "oversize POST with Content-Length over 1 MiB returns 413",
+			method:     http.MethodPost,
+			path:       "/",
+			bodyBytes:  int(maxMCPRequestBodyBytes) + 1,
+			wantStatus: http.StatusRequestEntityTooLarge,
+		},
+		{
+			name:       "oversize POST on versioned /v2 route with Content-Length over 1 MiB returns 413",
+			method:     http.MethodPost,
+			path:       "/v2",
+			bodyBytes:  int(maxMCPRequestBodyBytes) + 1,
+			wantStatus: http.StatusRequestEntityTooLarge,
+		},
+		{
+			name:       "oversize chunked POST over 1 MiB returns 413",
+			method:     http.MethodPost,
+			path:       "/",
+			bodyBytes:  int(maxMCPRequestBodyBytes) + 1,
+			chunked:    true,
+			wantStatus: http.StatusRequestEntityTooLarge,
+		},
+		{
+			name:       "plain GET health check is unaffected",
+			method:     http.MethodGet,
+			path:       "/",
+			wantStatus: http.StatusOK,
+		},
+		{
+			name:       "SSE GET with Accept text/event-stream is unaffected",
+			method:     http.MethodGet,
+			path:       "/",
+			accept:     "text/event-stream",
+			wantStatus: http.StatusMethodNotAllowed,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			gotContentLength = 0
+			req := newMCPBodyLimitTestRequest(t, ts.URL+tc.path, tc.method, tc.accept, tc.bodyBytes, tc.chunked)
+			resp, err := ts.Client().Do(req)
+			if err != nil {
+				t.Fatalf("%s %s failed: %v", tc.method, tc.path, err)
+			}
+			defer func() { _ = resp.Body.Close() }()
+
+			if tc.chunked && gotContentLength != -1 {
+				t.Errorf("server observed ContentLength = %d, want -1 for chunked request", gotContentLength)
+			}
+			if resp.StatusCode != tc.wantStatus {
+				body, _ := io.ReadAll(resp.Body)
+				t.Fatalf("%s %s status = %d, want %d (body: %q)", tc.method, tc.path, resp.StatusCode, tc.wantStatus, string(body))
+			}
+			if tc.wantJSONRPCResult {
+				var out map[string]any
+				if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
+					t.Fatalf("failed to decode JSON-RPC response: %v", err)
+				}
+				if _, ok := out["result"].(map[string]any); !ok {
+					t.Fatalf("expected JSON-RPC result object, got: %+v", out)
+				}
+			}
+		})
+	}
+}
+
+// newMCPBodyLimitTestRequest builds an HTTP request for body-limit tests, optionally
+// forcing chunked transfer encoding (unknown Content-Length).
+func newMCPBodyLimitTestRequest(t *testing.T, url, method, accept string, bodyBytes int, chunked bool) *http.Request {
+	t.Helper()
+	var bodyReader io.Reader
+	if bodyBytes > 0 {
+		payload := buildPaddedJSONRPCPayload(t, bodyBytes)
+		if chunked {
+			bodyReader = struct{ io.Reader }{bytes.NewReader(payload)}
+		} else {
+			bodyReader = bytes.NewReader(payload)
+		}
+	}
+	req, err := http.NewRequest(method, url, bodyReader)
+	if err != nil {
+		t.Fatalf("failed to create %s request: %v", method, err)
+	}
+	if method == http.MethodPost {
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Accept", "application/json, text/event-stream")
+		if chunked {
+			req.ContentLength = -1
+		}
+	}
+	if accept != "" {
+		req.Header.Set("Accept", accept)
+	}
+	return req
+}
+
+// buildPaddedJSONRPCPayload returns a valid JSON-RPC tools/list request padded with
+// trailing spaces to exactly targetBytes bytes.
+func buildPaddedJSONRPCPayload(t *testing.T, targetBytes int) []byte {
+	t.Helper()
+	base, err := json.Marshal(map[string]any{
+		"jsonrpc": "2.0",
+		"id":      1,
+		"method":  "tools/list",
+		"params":  map[string]any{},
+	})
+	if err != nil {
+		t.Fatalf("failed to marshal base JSON-RPC payload: %v", err)
+	}
+	if len(base) > targetBytes {
+		t.Fatalf("base payload (%d bytes) exceeds target (%d bytes)", len(base), targetBytes)
+	}
+	padded := make([]byte, targetBytes)
+	copy(padded, base)
+	for i := len(base); i < targetBytes; i++ {
+		padded[i] = ' '
+	}
+	return padded
 }
 
 // listedToolNames extracts the sorted tool names from a decoded tools/list "tools" result.
