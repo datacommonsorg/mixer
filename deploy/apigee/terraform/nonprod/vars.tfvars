@@ -7,4 +7,5 @@ apigee_neg_name = "apigee-us-central1-fagxb8k7r6e1"
 
 api_hostname = "staging.api.datacommons.org"
 
-cloud_armor_preview = true
+cloud_armor_rate_limit_preview = true
+cloud_armor_waf_preview = true

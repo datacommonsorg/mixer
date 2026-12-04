@@ -55,8 +55,14 @@ variable "deployment_service_account" {
   type = string
 }
 
-# Whether Cloud Armor rate limit and WAF rules run in preview (log-only) mode.
-variable "cloud_armor_preview" {
+# Whether the Cloud Armor per-IP rate limit throttle rule runs in preview (log-only) mode.
+variable "cloud_armor_rate_limit_preview" {
+  type    = bool
+  default = true
+}
+
+# Whether the Cloud Armor OWASP CRS WAF rules run in preview (log-only) mode.
+variable "cloud_armor_waf_preview" {
   type    = bool
   default = true
 }

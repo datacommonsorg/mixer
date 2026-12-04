@@ -17,10 +17,42 @@ resource "google_compute_security_policy" "apigee" {
   description = var.description
   type        = "CLOUD_ARMOR"
 
+  # OWASP CRS rules (preview controlled by var.waf_preview).
+  # Evaluated before the catch-all throttle rule so conform_action = "allow"
+  # does not short-circuit WAF inspection once enforced.
+  # sqli-v33-stable and rfi-v33-stable are intentionally omitted due to known
+  # false positives on Data Commons DCIDs containing ->/<- and URL parameters.
+  rule {
+    action      = "deny(403)"
+    priority    = 1000
+    preview     = var.waf_preview
+    description = "OWASP CRS XSS rule"
+
+    match {
+      expr {
+        expression = "evaluatePreconfiguredWaf('xss-v33-stable')"
+      }
+    }
+  }
+
+  rule {
+    action      = "deny(403)"
+    priority    = 1100
+    preview     = var.waf_preview
+    description = "OWASP CRS LFI rule"
+
+    match {
+      expr {
+        expression = "evaluatePreconfiguredWaf('lfi-v33-stable')"
+      }
+    }
+  }
+
+  # Catch-all per-IP rate limit throttle (preview controlled by var.rate_limit_preview).
   rule {
     action      = "throttle"
-    priority    = 1000
-    preview     = var.preview
+    priority    = 2000
+    preview     = var.rate_limit_preview
     description = "Per-IP rate limit throttle (${var.rate_limit_count} req / ${var.rate_limit_interval_sec}s)"
 
     match {
@@ -38,35 +70,6 @@ resource "google_compute_security_policy" "apigee" {
       rate_limit_threshold {
         count        = var.rate_limit_count
         interval_sec = var.rate_limit_interval_sec
-      }
-    }
-  }
-
-  # OWASP CRS rules in preview mode.
-  # sqli-v33-stable and rfi-v33-stable are intentionally omitted due to known
-  # false positives on Data Commons DCIDs containing ->/<- and URL parameters.
-  rule {
-    action      = "deny(403)"
-    priority    = 2000
-    preview     = var.preview
-    description = "OWASP CRS XSS rule"
-
-    match {
-      expr {
-        expression = "evaluatePreconfiguredWaf('xss-v33-stable')"
-      }
-    }
-  }
-
-  rule {
-    action      = "deny(403)"
-    priority    = 2100
-    preview     = var.preview
-    description = "OWASP CRS LFI rule"
-
-    match {
-      expr {
-        expression = "evaluatePreconfiguredWaf('lfi-v33-stable')"
       }
     }
   }

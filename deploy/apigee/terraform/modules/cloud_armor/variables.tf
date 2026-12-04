@@ -36,8 +36,14 @@ variable "rate_limit_interval_sec" {
   default     = 60
 }
 
-variable "preview" {
-  description = "Whether rate limit and WAF rules run in preview (log-only) mode."
+variable "rate_limit_preview" {
+  description = "Whether the per-IP rate limit throttle rule runs in preview (log-only) mode."
+  type        = bool
+  default     = true
+}
+
+variable "waf_preview" {
+  description = "Whether the OWASP CRS WAF rules run in preview (log-only) mode."
   type        = bool
   default     = true
 }

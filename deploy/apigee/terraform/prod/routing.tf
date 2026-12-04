@@ -104,8 +104,9 @@ resource "google_compute_target_http_proxy" "apigee_http_proxy" {
 }
 
 module "cloud_armor" {
-  source  = "../modules/cloud_armor"
-  preview = var.cloud_armor_preview
+  source             = "../modules/cloud_armor"
+  rate_limit_preview = var.cloud_armor_rate_limit_preview
+  waf_preview        = var.cloud_armor_waf_preview
 }
 
 resource "google_compute_backend_service" "apigee_backend_service" {
