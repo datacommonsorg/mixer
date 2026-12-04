@@ -102,21 +102,6 @@ resource "google_compute_url_map" "apigee_lb" {
         }
       }
     }
-
-    route_rules {
-      match_rules {
-        prefix_match = "/"
-      }
-
-      priority = 2
-
-      route_action {
-        weighted_backend_services {
-          backend_service = var.auth_backend_service_id
-          weight          = 100
-        }
-      }
-    }
   }
 }
 
