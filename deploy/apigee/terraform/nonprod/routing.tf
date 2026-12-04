@@ -36,6 +36,11 @@ resource "google_compute_url_map" "apigee_lb" {
     }
   }
 
+  host_rule {
+    hosts        = [var.auth_hostname]
+    path_matcher = "matcher-auth"
+  }
+
   dynamic "path_matcher" {
     for_each = local.apigee_matchers
     iterator = each
@@ -76,6 +81,21 @@ resource "google_compute_url_map" "apigee_lb" {
           }
         }
       }
+    }
+  }
+
+  path_matcher {
+    default_service = var.auth_backend_service_id
+    name            = "matcher-auth"
+
+    route_rules {
+      match_rules {
+        ignore_case  = true
+        prefix_match = "/oauth/callback"
+      }
+
+      priority = 1
+      service  = var.auth_callback_backend_service_id
     }
   }
 }

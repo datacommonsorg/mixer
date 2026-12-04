@@ -66,3 +66,18 @@ variable "cloud_armor_waf_preview" {
   type    = bool
   default = true
 }
+
+# Hostname for the staging datcom-auth OAuth service routed through this LB.
+variable "auth_hostname" {
+  type = string
+}
+
+# Cross-project backend service ID for staging datcom-auth (request logging on).
+variable "auth_backend_service_id" {
+  type = string
+}
+
+# Cross-project backend service ID for staging datcom-auth /oauth/callback (request logging off).
+variable "auth_callback_backend_service_id" {
+  type = string
+}
