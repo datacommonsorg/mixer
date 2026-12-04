@@ -90,6 +90,7 @@ resource "google_compute_url_map" "apigee_lb" {
 
     route_rules {
       match_rules {
+        ignore_case  = true
         prefix_match = "/oauth/callback"
       }
 
