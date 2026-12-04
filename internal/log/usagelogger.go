@@ -3,7 +3,6 @@ package log
 import (
 	"fmt"
 	"log/slog"
-	"strings"
 	"time"
 
 	pb "github.com/datacommonsorg/mixer/internal/proto"
@@ -197,12 +196,12 @@ const maxSurfaceLength = 64
 // invalidSurface is logged when a non-empty surface contains no allowed characters.
 const invalidSurface = "invalid"
 
-// isAllowedSurfaceRune reports whether r may appear in a logged surface value.
-func isAllowedSurfaceRune(r rune) bool {
+// isAllowedSurfaceByte reports whether b may appear in a logged surface value ([A-Za-z0-9._-]).
+func isAllowedSurfaceByte(b byte) bool {
 	switch {
-	case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9':
+	case b >= 'a' && b <= 'z', b >= 'A' && b <= 'Z', b >= '0' && b <= '9':
 		return true
-	case r == '.' || r == '_' || r == '-':
+	case b == '.' || b == '_' || b == '-':
 		return true
 	default:
 		return false
@@ -218,12 +217,11 @@ func SanitizeSurface(surface string) string {
 	if surface == "" {
 		return ""
 	}
-	end := strings.IndexFunc(surface, func(r rune) bool { return !isAllowedSurfaceRune(r) })
-	if end == -1 {
-		end = len(surface)
-	}
-	if end > maxSurfaceLength {
-		end = maxSurfaceLength
+	// Scan byte-by-byte and stop at maxSurfaceLength, so long untrusted values are never fully read.
+	// All allowed characters are ASCII, so any non-ASCII byte ends the prefix.
+	end := 0
+	for end < len(surface) && end < maxSurfaceLength && isAllowedSurfaceByte(surface[end]) {
+		end++
 	}
 	if end == 0 {
 		return invalidSurface
