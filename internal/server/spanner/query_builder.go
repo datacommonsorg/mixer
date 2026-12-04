@@ -631,27 +631,33 @@ func GetEventCollectionDcidsQuery(placeID, eventType, date string) *spanner.Stat
 }
 
 // vectorSearchCandidateFactor sets how many approximate nearest neighbours the
-// vector search reads per requested row. The index scan is approximate, so
-// reading only @limit candidates can drop rows from the exact top @limit. The
-// surplus also leaves room for rows the similarity threshold removes.
+// vector search reads per requested row when no node types are requested. The
+// index scan is approximate, so reading only @limit candidates can drop rows
+// from the exact top @limit. The surplus also leaves room for rows the
+// similarity threshold removes.
 const vectorSearchCandidateFactor = 2
 
 // VectorSearchQuery returns a Spanner statement to search nodes using vector similarity.
+// With nodeTypes it returns the exact, type-filtered vectorSearchNode; without
+// them it returns vectorSearchNodeAllTypes, which searches NodeEmbeddingIndex.
 func VectorSearchQuery(tableName string, limit int, embeddings []float64, numLeaves int, threshold float64, nodeTypes []string, embeddingLabel string) *spanner.Statement {
 	optionsJSON := fmt.Sprintf(`{"num_leaves_to_search": %d}`, numLeaves)
+	thresholdSQL := fmt.Sprintf("%.2f", threshold)
 	params := map[string]interface{}{
 		"embeddings":      embeddings,
 		"limit":           limit,
-		"candidate_limit": limit * vectorSearchCandidateFactor,
 		"embedding_label": embeddingLabel,
 	}
-	var nodeTypeCondition string
 	if len(nodeTypes) > 0 {
-		nodeTypeCondition = statements.nodeTypeFilter
 		params["node_types"] = nodeTypes
+		return &spanner.Statement{
+			SQL:    fmt.Sprintf(statements.vectorSearchNode, "`"+tableName+"`", optionsJSON, thresholdSQL),
+			Params: params,
+		}
 	}
+	params["candidate_limit"] = limit * vectorSearchCandidateFactor
 	return &spanner.Statement{
-		SQL:    fmt.Sprintf(statements.vectorSearchNode, "`"+tableName+"`", optionsJSON, fmt.Sprintf("%.2f", threshold), nodeTypeCondition),
+		SQL:    fmt.Sprintf(statements.vectorSearchNodeAllTypes, "`"+tableName+"`", optionsJSON, thresholdSQL),
 		Params: params,
 	}
 }
