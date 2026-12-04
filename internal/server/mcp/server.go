@@ -18,9 +18,7 @@ package mcp
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
-	"io"
 	"log/slog"
 	"net/http"
 	"os"
@@ -41,8 +39,6 @@ const (
 	surfaceHeaderKey          = "x-surface"
 	defaultRouteSurface       = "mcp-default"
 	versionSurfacePrefix      = "mcp-"
-	// maxMCPRequestBodyBytes caps incoming POST /mcp request bodies at 1 MiB.
-	maxMCPRequestBodyBytes int64 = 1 << 20
 )
 
 // docHeaderContextKey is the context key used to propagate the X-DC-Enable-Documentation
@@ -53,22 +49,6 @@ type docHeaderContextKey struct{}
 type versionInstance struct {
 	versionID  string
 	httpServer *server.StreamableHTTPServer
-}
-
-// trackingMaxBytesReader wraps an http.MaxBytesReader and records whether a read
-// exceeded the configured body size limit.
-type trackingMaxBytesReader struct {
-	rc       io.ReadCloser
-	exceeded bool
-}
-
-// maxBytesResponseWriter intercepts downstream error responses written after
-// trackingMaxBytesReader exceeds the body limit and converts them to HTTP 413.
-type maxBytesResponseWriter struct {
-	w           http.ResponseWriter
-	bodyLimit   *trackingMaxBytesReader
-	wroteHeader bool
-	wrote413    bool
 }
 
 // ServerOptions holds configuration options for DcMcpServer.
@@ -430,104 +410,4 @@ func parseEnableDocumentationHeader(rawValue string) (docEnabled bool, err error
 		return true, nil
 	}
 	return false, fmt.Errorf("%s must be true or false", headerEnableDocumentation)
-}
-
-// servePostWithBodyLimit enforces maxBytes on a POST request body and guarantees
-// HTTP 413 Request Entity Too Large for both known-length and chunked oversize bodies.
-func servePostWithBodyLimit(w http.ResponseWriter, r *http.Request, maxBytes int64, next http.Handler) {
-	if r.ContentLength > maxBytes {
-		writeRequestTooLarge(w)
-		return
-	}
-	if r.Body == nil {
-		next.ServeHTTP(w, r)
-		return
-	}
-
-	// Pass the original ResponseWriter to http.MaxBytesReader so net/http's
-	// requestTooLarge hook can close the connection without draining oversize bodies.
-	bodyLimit := &trackingMaxBytesReader{
-		rc: http.MaxBytesReader(w, r.Body, maxBytes),
-	}
-	r.Body = bodyLimit
-
-	rw := &maxBytesResponseWriter{
-		w:         w,
-		bodyLimit: bodyLimit,
-	}
-	next.ServeHTTP(rw, r)
-
-	if bodyLimit.exceeded && !rw.wroteHeader {
-		rw.writeTooLarge()
-	}
-}
-
-// Read delegates to the wrapped MaxBytesReader and flags when the body limit is exceeded.
-func (r *trackingMaxBytesReader) Read(p []byte) (int, error) {
-	n, err := r.rc.Read(p)
-	var maxBytesErr *http.MaxBytesError
-	if errors.As(err, &maxBytesErr) {
-		r.exceeded = true
-	}
-	return n, err
-}
-
-// Close closes the underlying MaxBytesReader.
-func (r *trackingMaxBytesReader) Close() error {
-	return r.rc.Close()
-}
-
-// Header returns the underlying ResponseWriter's header map.
-func (rw *maxBytesResponseWriter) Header() http.Header {
-	return rw.w.Header()
-}
-
-// WriteHeader converts downstream error statuses triggered by an oversize body into HTTP 413.
-func (rw *maxBytesResponseWriter) WriteHeader(statusCode int) {
-	if rw.wroteHeader {
-		return
-	}
-	if rw.bodyLimit.exceeded {
-		rw.writeTooLarge()
-		return
-	}
-	rw.wroteHeader = true
-	rw.w.WriteHeader(statusCode)
-}
-
-// Write suppresses downstream error bodies after HTTP 413 has been written, or writes 413 if needed.
-func (rw *maxBytesResponseWriter) Write(p []byte) (int, error) {
-	if rw.wrote413 {
-		return len(p), nil
-	}
-	if !rw.wroteHeader && rw.bodyLimit.exceeded {
-		rw.writeTooLarge()
-		return len(p), nil
-	}
-	rw.wroteHeader = true
-	return rw.w.Write(p)
-}
-
-// Flush forwards streaming flushes when the underlying ResponseWriter supports http.Flusher.
-func (rw *maxBytesResponseWriter) Flush() {
-	if flusher, ok := rw.w.(http.Flusher); ok {
-		flusher.Flush()
-	}
-}
-
-// Unwrap returns the underlying ResponseWriter for http.ResponseController.
-func (rw *maxBytesResponseWriter) Unwrap() http.ResponseWriter {
-	return rw.w
-}
-
-// writeTooLarge writes an HTTP 413 Request Entity Too Large response once.
-func (rw *maxBytesResponseWriter) writeTooLarge() {
-	rw.wroteHeader = true
-	rw.wrote413 = true
-	writeRequestTooLarge(rw.w)
-}
-
-// writeRequestTooLarge responds with HTTP 413 Request Entity Too Large.
-func writeRequestTooLarge(w http.ResponseWriter) {
-	http.Error(w, http.StatusText(http.StatusRequestEntityTooLarge), http.StatusRequestEntityTooLarge)
 }
