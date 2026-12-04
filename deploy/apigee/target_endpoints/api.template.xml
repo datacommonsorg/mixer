@@ -20,6 +20,19 @@
         <Name>rewrite-quota-exceeded-message</Name>
       </Step>
     </FaultRule>
+    <!-- FaultRules evaluate bottom-to-top: JWKS outage (503) takes precedence over invalid token (401). -->
+    <FaultRule name="handle_OAuthJWTInvalid">
+      <Condition>(jwt.verify-oauth-jwt.failed = true)</Condition>
+      <Step>
+        <Name>rewrite-oauth-unauthorized</Name>
+      </Step>
+    </FaultRule>
+    <FaultRule name="handle_OAuthJWKSUnavailable">
+      <Condition>(fault.name = "ErrorRetrievingJWKS")</Condition>
+      <Step>
+        <Name>rewrite-oauth-unavailable</Name>
+      </Step>
+    </FaultRule>
   </FaultRules>
   <PreFlow name="PreFlow">
     <Request>
@@ -112,8 +125,54 @@
           <Name>extract-json-params</Name>
         </Step>
         <Step>
+          <!--
+            Bearer-first OAuth JWT verification across all protected API endpoints.
+            Fails closed with HTTP 401 on invalid/expired Bearer tokens (never falling
+            back to VerifyAPIKey) and HTTP 503 if JWKS cannot be retrieved.
+          -->
           <Condition>
-            <!-- List of endpoints that do NOT require a key -->
+            (request.header.Authorization ~~ "^[Bb][Ee][Aa][Rr][Ee][Rr]\\b.*") AND
+            !(
+              (proxy.pathsuffix MatchesPath "/bulk/stats") OR
+              (proxy.pathsuffix MatchesPath "/search") OR
+              (proxy.pathsuffix MatchesPath "/v1/place/ranking") OR
+              (proxy.pathsuffix MatchesPath "/v1/place/related") OR
+              (proxy.pathsuffix MatchesPath "/v1/recon/entity/resolve") OR
+              (proxy.pathsuffix MatchesPath "/v1/recon/resolve/coordinate") OR
+              (proxy.pathsuffix MatchesPath "/v1/recon/resolve/id") OR
+              (proxy.pathsuffix MatchesPath "/v1/variable/search") OR
+              ((proxy.pathsuffix MatchesPath "/v2/resolve") AND (request.queryparam.resolver Is null) AND (extracted_json_param_resolver Is null)) OR
+              (proxy.pathsuffix MatchesPath "/version") OR
+              (proxy.pathsuffix MatchesPath "/healthz")
+            )
+          </Condition>
+          <Name>verify-oauth-jwt</Name>
+        </Step>
+        <Step>
+          <!-- Enforce RFC 9068 typ="at+jwt" since Apigee VerifyJWT disallows typ in AdditionalHeaders. -->
+          <Condition>
+            (request.header.Authorization ~~ "^[Bb][Ee][Aa][Rr][Ee][Rr]\\b.*") AND
+            !(
+              (proxy.pathsuffix MatchesPath "/bulk/stats") OR
+              (proxy.pathsuffix MatchesPath "/search") OR
+              (proxy.pathsuffix MatchesPath "/v1/place/ranking") OR
+              (proxy.pathsuffix MatchesPath "/v1/place/related") OR
+              (proxy.pathsuffix MatchesPath "/v1/recon/entity/resolve") OR
+              (proxy.pathsuffix MatchesPath "/v1/recon/resolve/coordinate") OR
+              (proxy.pathsuffix MatchesPath "/v1/recon/resolve/id") OR
+              (proxy.pathsuffix MatchesPath "/v1/variable/search") OR
+              ((proxy.pathsuffix MatchesPath "/v2/resolve") AND (request.queryparam.resolver Is null) AND (extracted_json_param_resolver Is null)) OR
+              (proxy.pathsuffix MatchesPath "/version") OR
+              (proxy.pathsuffix MatchesPath "/healthz")
+            ) AND
+            (jwt.verify-oauth-jwt.header.typ != "at+jwt")
+          </Condition>
+          <Name>reject-invalid-oauth-token</Name>
+        </Step>
+        <Step>
+          <Condition>
+            <!-- List of endpoints that do NOT require a key (and skip API key check when Bearer auth succeeded) -->
+            !(request.header.Authorization ~~ "^[Bb][Ee][Aa][Rr][Ee][Rr]\\b.*") AND
             !(
               (proxy.pathsuffix MatchesPath "/bulk/stats") OR
               (proxy.pathsuffix MatchesPath "/search") OR

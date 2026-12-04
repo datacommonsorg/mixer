@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<AssignMessage async="false" continueOnError="false" enabled="true" name="serve-oauth-protected-resource">
+  <DisplayName>serve-oauth-protected-resource</DisplayName>
+  <Set>
+    <Headers>
+      <Header name="Cache-Control">public, max-age=3600</Header>
+    </Headers>
+    <Payload contentType="application/json">{"resource": "REPLACE_WITH_OAUTH_AUDIENCE", "authorization_servers": ["REPLACE_WITH_OAUTH_ISSUER"], "scopes_supported": ["mcp"], "bearer_methods_supported": ["header"]}</Payload>
+    <StatusCode>200</StatusCode>
+    <ReasonPhrase>OK</ReasonPhrase>
+  </Set>
+  <IgnoreUnresolvedVariables>true</IgnoreUnresolvedVariables>
+</AssignMessage>

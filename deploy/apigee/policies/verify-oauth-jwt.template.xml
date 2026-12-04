@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<VerifyJWT continueOnError="false" enabled="true" name="verify-oauth-jwt">
+  <DisplayName>verify-oauth-jwt</DisplayName>
+  <Algorithm>ES256</Algorithm>
+  <IgnoreUnresolvedVariables>false</IgnoreUnresolvedVariables>
+  <PublicKey>
+    <JWKS uri="REPLACE_WITH_OAUTH_JWKS_URI"/>
+  </PublicKey>
+  <Issuer>REPLACE_WITH_OAUTH_ISSUER</Issuer>
+  <Audience>REPLACE_WITH_OAUTH_AUDIENCE</Audience>
+  <AdditionalClaims>
+    <Claim name="scope" type="string">mcp</Claim>
+  </AdditionalClaims>
+</VerifyJWT>
