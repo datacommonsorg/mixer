@@ -94,13 +94,7 @@ resource "google_compute_url_map" "apigee_lb" {
       }
 
       priority = 1
-
-      route_action {
-        weighted_backend_services {
-          backend_service = var.auth_callback_backend_service_id
-          weight          = 100
-        }
-      }
+      service  = var.auth_callback_backend_service_id
     }
   }
 }
