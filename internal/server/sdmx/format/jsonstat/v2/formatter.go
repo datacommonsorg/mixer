@@ -18,11 +18,11 @@ import (
 	"encoding/json"
 	"slices"
 	"sort"
-	"strconv"
 
 	sdmxpb "github.com/datacommonsorg/mixer/internal/proto/sdmx"
 	"github.com/datacommonsorg/mixer/internal/server/sdmx/datacommons"
 	sdmxformat "github.com/datacommonsorg/mixer/internal/server/sdmx/format"
+	"github.com/datacommonsorg/mixer/internal/util"
 )
 
 const (
@@ -274,11 +274,7 @@ func (f *JSONStatFormatter) mapGridValues(
 			dateIdx := categoryIndices[dimObservationDate][date]
 			flatIdx := baseIdx + dateIdx*strides[timePeriodDimIdx]
 
-			if fl, err := strconv.ParseFloat(point.GetObservationValue(), 64); err == nil {
-				values[flatIdx] = fl
-			} else {
-				values[flatIdx] = point.GetObservationValue()
-			}
+			values[flatIdx] = util.ParseJSONObservationValue(point.GetObservationValue())
 		}
 	}
 

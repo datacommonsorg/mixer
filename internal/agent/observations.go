@@ -19,7 +19,6 @@ package agent
 import (
 	"context"
 	"sort"
-	"strconv"
 	"time"
 
 	sdmxpb "github.com/datacommonsorg/mixer/internal/proto/sdmx"
@@ -187,11 +186,7 @@ func buildSdmxDataRows(
 		}
 
 		for _, point := range targetPoints {
-			val, err := strconv.ParseFloat(point.GetObservationValue(), 64)
-			var parsedVal any = val
-			if err != nil {
-				parsedVal = point.GetObservationValue()
-			}
+			parsedVal := util.ParseJSONObservationValue(point.GetObservationValue())
 
 			rowVals := make([]any, 0, len(dimVals)+2)
 			rowVals = append(rowVals, dimVals...)
