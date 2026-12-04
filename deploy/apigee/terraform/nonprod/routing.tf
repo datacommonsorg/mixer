@@ -90,7 +90,7 @@ resource "google_compute_url_map" "apigee_lb" {
 
     route_rules {
       match_rules {
-        full_path_match = "/oauth/callback"
+        prefix_match = "/oauth/callback"
       }
 
       priority = 1
