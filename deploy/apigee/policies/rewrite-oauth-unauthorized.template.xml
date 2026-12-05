@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<AssignMessage async="false" continueOnError="false" enabled="true" name="rewrite-oauth-unauthorized">
+  <DisplayName>rewrite-oauth-unauthorized</DisplayName>
+  <Set>
+    <Headers>
+      <Header name="WWW-Authenticate">Bearer resource_metadata="REPLACE_WITH_OAUTH_AUDIENCE/.well-known/oauth-protected-resource", error="invalid_token", error_description="Invalid or expired Bearer token."</Header>
+    </Headers>
+    <Payload contentType="application/json">{"error": "invalid_token", "error_description": "Invalid or expired Bearer token."}</Payload>
+    <StatusCode>401</StatusCode>
+    <ReasonPhrase>Unauthorized</ReasonPhrase>
+  </Set>
+  <IgnoreUnresolvedVariables>true</IgnoreUnresolvedVariables>
+</AssignMessage>

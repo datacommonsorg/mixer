@@ -20,6 +20,19 @@
         <Name>rewrite-quota-exceeded-message</Name>
       </Step>
     </FaultRule>
+    <!-- TargetEndpoint FaultRules evaluate top-to-bottom; conditions are also mutually exclusive. -->
+    <FaultRule name="handle_OAuthJWKSUnavailable">
+      <Condition>(fault.name = "ErrorRetrievingJWKS")</Condition>
+      <Step>
+        <Name>rewrite-oauth-unavailable</Name>
+      </Step>
+    </FaultRule>
+    <FaultRule name="handle_OAuthJWTInvalid">
+      <Condition>(fault.policy.name = "verify-oauth-jwt") AND (fault.name != "ErrorRetrievingJWKS")</Condition>
+      <Step>
+        <Name>rewrite-oauth-unauthorized</Name>
+      </Step>
+    </FaultRule>
   </FaultRules>
   <PreFlow name="PreFlow">
     <Request>
@@ -113,22 +126,38 @@
         </Step>
         <Step>
           <Condition>
-            <!-- List of endpoints that do NOT require a key -->
-            !(
-              (proxy.pathsuffix MatchesPath "/bulk/stats") OR
-              (proxy.pathsuffix MatchesPath "/search") OR
-              (proxy.pathsuffix MatchesPath "/v1/place/ranking") OR
-              (proxy.pathsuffix MatchesPath "/v1/place/related") OR
-              (proxy.pathsuffix MatchesPath "/v1/recon/entity/resolve") OR
-              (proxy.pathsuffix MatchesPath "/v1/recon/resolve/coordinate") OR
-              (proxy.pathsuffix MatchesPath "/v1/recon/resolve/id") OR
-              (proxy.pathsuffix MatchesPath "/v1/variable/search") OR
-              <!-- /v2/resolve is public ONLY for legacy requests (no 'resolver' param). -->
-              ((proxy.pathsuffix MatchesPath "/v2/resolve") AND (request.queryparam.resolver Is null) AND (extracted_json_param_resolver Is null)) OR
-              (proxy.pathsuffix MatchesPath "/version") OR
-              (proxy.pathsuffix MatchesPath "/healthz")
-            )
+            <!-- List of endpoints that do NOT require authentication -->
+            (proxy.pathsuffix MatchesPath "/bulk/stats") OR
+            (proxy.pathsuffix MatchesPath "/search") OR
+            (proxy.pathsuffix MatchesPath "/v1/place/ranking") OR
+            (proxy.pathsuffix MatchesPath "/v1/place/related") OR
+            (proxy.pathsuffix MatchesPath "/v1/recon/entity/resolve") OR
+            (proxy.pathsuffix MatchesPath "/v1/recon/resolve/coordinate") OR
+            (proxy.pathsuffix MatchesPath "/v1/recon/resolve/id") OR
+            (proxy.pathsuffix MatchesPath "/v1/variable/search") OR
+            <!-- /v2/resolve is public ONLY for legacy requests (no 'resolver' param). -->
+            ((proxy.pathsuffix MatchesPath "/v2/resolve") AND (request.queryparam.resolver Is null) AND (extracted_json_param_resolver Is null)) OR
+            (proxy.pathsuffix MatchesPath "/version") OR
+            (proxy.pathsuffix MatchesPath "/healthz")
           </Condition>
+          <Name>set-is-public-endpoint</Name>
+        </Step>
+        <Step>
+          <!--
+            Bearer-first OAuth JWT verification across all protected API endpoints.
+            Fails closed with HTTP 401 on invalid/expired Bearer tokens (never falling
+            back to VerifyAPIKey) and HTTP 503 if JWKS cannot be retrieved.
+          -->
+          <Condition>(flow.is_public_endpoint != "true") AND (request.header.Authorization != null) AND (request.header.Authorization ~~ "^[Bb][Ee][Aa][Rr][Ee][Rr]( |$).*")</Condition>
+          <Name>verify-oauth-jwt</Name>
+        </Step>
+        <Step>
+          <!-- Enforce RFC 9068 typ="at+jwt" and space-delimited "mcp" scope. -->
+          <Condition>(flow.is_public_endpoint != "true") AND (request.header.Authorization != null) AND (request.header.Authorization ~~ "^[Bb][Ee][Aa][Rr][Ee][Rr]( |$).*") AND ((jwt.verify-oauth-jwt.header.typ != "at+jwt") OR !(jwt.verify-oauth-jwt.claim.scope ~~ "(^|.* )mcp( .*|$)"))</Condition>
+          <Name>reject-invalid-oauth-token</Name>
+        </Step>
+        <Step>
+          <Condition>(flow.is_public_endpoint != "true") AND ((request.header.Authorization = null) OR !(request.header.Authorization ~~ "^[Bb][Ee][Aa][Rr][Ee][Rr]( |$).*"))</Condition>
           <Name>verify-api-key-in-header</Name>
         </Step>
         <Step>
