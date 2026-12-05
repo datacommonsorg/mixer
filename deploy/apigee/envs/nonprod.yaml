@@ -5,6 +5,7 @@ proxies:
     policies:
       - add-cors
       - copy-key-param-to-header
+      - set-is-public-endpoint
       - verify-oauth-jwt
       - reject-invalid-oauth-token
       - rewrite-oauth-unauthorized
