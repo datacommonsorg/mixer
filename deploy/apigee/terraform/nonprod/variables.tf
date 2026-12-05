@@ -34,33 +34,50 @@ variable "apigee_lb_url_map_name" {
   type = string
 }
 
+# Name of the target HTTP proxy associated with the load balancer created during
+# Apigee one-click provisioning.
+variable "apigee_http_proxy_name" {
+  type = string
+}
+
+# Name of the Apigee PSC network endpoint group attached to the backend service.
+variable "apigee_neg_name" {
+  type = string
+}
+
 # Hostname for the Mixer API once it is proxied by Apigee.
 variable "api_hostname" {
   type = string
 }
 
-# Hostname for the public-facing version of the NL API.
-variable "nl_api_hostname" {
-  type = string
-}
-
-# Hostname that permanently points to Mixer API's Cloud Endpoints deployment.
-variable "api_esp_hostname" {
-  type = string
-}
-
-# ID of the GCP project that publishes a PSC service for both versions of the
-# NL API.
-variable "psc_project" {
-  type = string
-}
-
-# Name of the PSC service for the NL API.
-variable "psc_service_name" {
-  type = string
-}
-
 # Service Account email to use for the Apigee proxy deployment (Cloud Run invoker).
 variable "deployment_service_account" {
+  type = string
+}
+
+# Whether the Cloud Armor per-IP rate limit throttle rule runs in preview (log-only) mode.
+variable "cloud_armor_rate_limit_preview" {
+  type    = bool
+  default = true
+}
+
+# Whether the Cloud Armor OWASP CRS WAF rules run in preview (log-only) mode.
+variable "cloud_armor_waf_preview" {
+  type    = bool
+  default = true
+}
+
+# Hostname for the staging datcom-auth OAuth service routed through this LB.
+variable "auth_hostname" {
+  type = string
+}
+
+# Cross-project backend service ID for staging datcom-auth (request logging on).
+variable "auth_backend_service_id" {
+  type = string
+}
+
+# Cross-project backend service ID for staging datcom-auth /oauth/callback (request logging off).
+variable "auth_callback_backend_service_id" {
   type = string
 }
