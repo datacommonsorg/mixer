@@ -2,7 +2,7 @@
 # Base defaults come from deploy/helm_charts/mixer/values.yaml.
 #
 # Website's bundled Mixer overrides are independent and configured at
-# deploy/helm_charts/envs/website_mixer_autopush.yaml in datacommonsorg/website.
+# deploy/helm_charts/envs/website_mixer_autopush.yaml.
 
 # ----------------------------------------------------------------------------
 # Read by website's scripts/deploy_cloud_esp.sh and tools/clearcache/run.sh
