@@ -20,17 +20,17 @@
         <Name>rewrite-quota-exceeded-message</Name>
       </Step>
     </FaultRule>
-    <!-- FaultRules evaluate bottom-to-top: JWKS outage (503) takes precedence over invalid token (401). -->
-    <FaultRule name="handle_OAuthJWTInvalid">
-      <Condition>(jwt.verify-oauth-jwt.failed = true)</Condition>
-      <Step>
-        <Name>rewrite-oauth-unauthorized</Name>
-      </Step>
-    </FaultRule>
+    <!-- TargetEndpoint FaultRules evaluate top-to-bottom; conditions are also mutually exclusive. -->
     <FaultRule name="handle_OAuthJWKSUnavailable">
       <Condition>(fault.name = "ErrorRetrievingJWKS")</Condition>
       <Step>
         <Name>rewrite-oauth-unavailable</Name>
+      </Step>
+    </FaultRule>
+    <FaultRule name="handle_OAuthJWTInvalid">
+      <Condition>(jwt.verify-oauth-jwt.failed = true) AND (fault.name != "ErrorRetrievingJWKS")</Condition>
+      <Step>
+        <Name>rewrite-oauth-unauthorized</Name>
       </Step>
     </FaultRule>
   </FaultRules>

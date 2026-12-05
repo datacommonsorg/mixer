@@ -5,7 +5,7 @@
   <FaultResponse>
     <Set>
       <Headers>
-        <Header name="WWW-Authenticate">Bearer resource_metadata="REPLACE_WITH_OAUTH_AUDIENCE/.well-known/oauth-protected-resource"</Header>
+        <Header name="WWW-Authenticate">Bearer resource_metadata="REPLACE_WITH_OAUTH_AUDIENCE/.well-known/oauth-protected-resource", error="invalid_token", error_description="Invalid or expired Bearer token."</Header>
       </Headers>
       <Payload contentType="application/json">{"error": "invalid_token", "error_description": "Invalid or expired Bearer token."}</Payload>
       <StatusCode>401</StatusCode>
