@@ -33,11 +33,6 @@ import {
 }
 
 import {
-  to = module.apigee.google_apigee_endpoint_attachment.endpoint_attachments["datcom-bard-staging-website"]
-  id = "endpointAttachments/datcom-bard-staging-website"
-}
-
-import {
   to = apigee_proxy.api
   id = "api"
 }
@@ -53,21 +48,11 @@ import {
 }
 
 import {
-  to = apigee_product.datacommons-nl-api-staging
-  id = "datacommons-nl-api-staging"
+  to = google_compute_target_http_proxy.apigee_http_proxy
+  id = var.apigee_http_proxy_name
 }
 
 import {
-  to = google_compute_global_network_endpoint_group.api_esp_neg
-  id = "api-esp-neg"
-}
-
-import {
-  to = google_compute_global_network_endpoint.api_esp_endpoint
-  id = "api-esp-neg//staging.api-esp.datacommons.org/0"
-}
-
-import {
-  to = google_compute_backend_service.api_esp_backend_service
-  id = "api-esp-backend-service"
+  to = google_compute_backend_service.apigee_backend_service
+  id = var.apigee_backend_service_name
 }

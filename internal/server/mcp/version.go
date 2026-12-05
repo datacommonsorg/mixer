@@ -35,10 +35,13 @@ const (
 	// StagePreview indicates an in-development MCP version mounted only at /mcp/preview when --enable_mcp_preview is set.
 	StagePreview VersionStage = "preview"
 
-	// DefaultVersionID is the default MCP version backing the unversioned /mcp alias.
+	// DefaultVersionID is the default MCP version backing the unversioned /mcp alias. It stays
+	// pinned to v1 so existing /mcp clients are not moved to a newer version without notice.
 	DefaultVersionID = "v1"
 	// previewRouteAlias is the URL route segment reserved for the preview alias (/mcp/preview).
 	previewRouteAlias = "preview"
+	// latestRouteAlias is the URL route segment reserved for the latest stable alias (/mcp/latest).
+	latestRouteAlias = "latest"
 )
 
 // ToolSpec holds the declarative metadata, input schema option, and bound handler factory for an MCP tool.
@@ -161,8 +164,8 @@ func validateVersionID(id string, seenIDs map[string]struct{}) error {
 	if id == "" {
 		return fmt.Errorf("MCP version ID cannot be empty")
 	}
-	if id == previewRouteAlias {
-		return fmt.Errorf("MCP version ID %q is reserved for the preview alias route", previewRouteAlias)
+	if isRouteAlias(id) {
+		return fmt.Errorf("MCP version ID %q is reserved for an alias route", id)
 	}
 	if strings.Contains(id, "/") {
 		return fmt.Errorf("MCP version ID %q cannot contain slashes", id)
@@ -184,6 +187,8 @@ func buildMountedRoutes(
 	for _, v := range stableVersions {
 		mounted[v.ID] = v
 	}
+	latestStable := latestStableVersion(stableVersions)
+	mounted[latestRouteAlias] = latestStable
 
 	if enablePreview {
 		if previewSpec != nil {
@@ -191,11 +196,20 @@ func buildMountedRoutes(
 			// /mcp/<id> route is mounted once the version is promoted to StageStable.
 			mounted[previewRouteAlias] = *previewSpec
 		} else {
-			latestStable := stableVersions[len(stableVersions)-1]
 			mounted[previewRouteAlias] = latestStable
 		}
 	}
 	return mounted
+}
+
+// latestStableVersion returns the newest stable version. Versions are registered oldest to newest.
+func latestStableVersion(stableVersions []VersionSpec) VersionSpec {
+	return stableVersions[len(stableVersions)-1]
+}
+
+// isRouteAlias reports whether id is a reserved alias route segment rather than a concrete version ID.
+func isRouteAlias(id string) bool {
+	return id == previewRouteAlias || id == latestRouteAlias
 }
 
 // validateDefaultVersion checks that defaultVersion is a concrete, mounted version ID.
@@ -204,8 +218,8 @@ func validateDefaultVersion(defaultVersion string, mounted map[string]VersionSpe
 	if trimmedDefault == "" {
 		return fmt.Errorf("default MCP version cannot be empty")
 	}
-	if trimmedDefault == previewRouteAlias {
-		return fmt.Errorf("default MCP version cannot be %q; specify a concrete version ID", previewRouteAlias)
+	if isRouteAlias(trimmedDefault) {
+		return fmt.Errorf("default MCP version cannot be %q; specify a concrete version ID", trimmedDefault)
 	}
 	if _, ok := mounted[trimmedDefault]; !ok {
 		return fmt.Errorf("default MCP version %q is not an active mounted version", trimmedDefault)
