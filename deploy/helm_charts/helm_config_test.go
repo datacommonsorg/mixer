@@ -190,7 +190,15 @@ func TestWebsiteMixerEnvConfigs(t *testing.T) {
 				t.Errorf("%s: serviceAccount.name = %q, want %q", envPath, got, "website-ksa")
 			}
 
-			validateServiceGroups(t, merged, requiredGroups, envPath)
+			ingressCfg := getSubMap(t, merged, "ingress", envPath)
+			if enabled, ok := ingressCfg["enabled"].(bool); !ok || enabled {
+				t.Errorf("%s: ingress.enabled = %v, want false", envPath, ingressCfg["enabled"])
+			}
+
+			deployed := validateServiceGroups(t, merged, requiredGroups, envPath)
+			if len(deployed) != len(requiredGroups) {
+				t.Errorf("%s: deployed serviceGroups = %v, want only %v", envPath, deployed, requiredGroups)
+			}
 		})
 	}
 }
