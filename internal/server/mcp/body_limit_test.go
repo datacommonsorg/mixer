@@ -174,16 +174,29 @@ func TestMCPRequestBodySizeLimit(t *testing.T) {
 
 func TestServePostWithBodyLimit(t *testing.T) {
 	tests := []struct {
-		name              string
-		newBody           func() *trackingReadCloser
-		contentLength     int64
-		maxBytes          int64
-		wantStatus        int
-		wantNextCalled    bool
-		wantClosed        bool
-		wantBody          string
-		wantContentLength int64
+		name                 string
+		newBody              func() *trackingReadCloser
+		contentLength        int64
+		maxBytes             int64
+		wantStatus           int
+		wantNextCalled       bool
+		wantClosed           bool
+		wantBody             string
+		wantContentLength    int64
+		wantConnectionHeader string
 	}{
+		{
+			name: "known-length oversize body returns 413 with Connection close without invoking next",
+			newBody: func() *trackingReadCloser {
+				return &trackingReadCloser{reader: strings.NewReader("0123456789abcdef")}
+			},
+			contentLength:        16,
+			maxBytes:             8,
+			wantStatus:           http.StatusRequestEntityTooLarge,
+			wantNextCalled:       false,
+			wantClosed:           false,
+			wantConnectionHeader: "close",
+		},
 		{
 			name:              "nil body passes through to next without panicking",
 			maxBytes:          32,
@@ -298,6 +311,9 @@ func TestServePostWithBodyLimit(t *testing.T) {
 
 			if rec.Code != tc.wantStatus {
 				t.Errorf("status = %d, want %d", rec.Code, tc.wantStatus)
+			}
+			if gotConn := rec.Header().Get("Connection"); gotConn != tc.wantConnectionHeader {
+				t.Errorf("Connection header = %q, want %q", gotConn, tc.wantConnectionHeader)
 			}
 			if nextCalled != tc.wantNextCalled {
 				t.Errorf("nextCalled = %v, want %v", nextCalled, tc.wantNextCalled)

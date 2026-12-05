@@ -31,6 +31,7 @@ const maxMCPRequestBodyBytes int64 = 1 << 20
 // payloads, HTTP 408 for body read timeouts, and HTTP 400 for other body read errors.
 func servePostWithBodyLimit(w http.ResponseWriter, r *http.Request, maxBytes int64, next http.Handler) {
 	if r.ContentLength > maxBytes {
+		w.Header().Set("Connection", "close")
 		http.Error(w, http.StatusText(http.StatusRequestEntityTooLarge), http.StatusRequestEntityTooLarge)
 		return
 	}
