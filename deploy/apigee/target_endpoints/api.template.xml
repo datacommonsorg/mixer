@@ -148,16 +148,16 @@
             Fails closed with HTTP 401 on invalid/expired Bearer tokens (never falling
             back to VerifyAPIKey) and HTTP 503 if JWKS cannot be retrieved.
           -->
-          <Condition>(flow.is_public_endpoint != "true") AND (request.header.Authorization ~~ "^[Bb][Ee][Aa][Rr][Ee][Rr]\\b.*")</Condition>
+          <Condition>(flow.is_public_endpoint != "true") AND (request.header.Authorization != null) AND (request.header.Authorization ~~ "^[Bb][Ee][Aa][Rr][Ee][Rr]( |$).*")</Condition>
           <Name>verify-oauth-jwt</Name>
         </Step>
         <Step>
           <!-- Enforce RFC 9068 typ="at+jwt" and space-delimited "mcp" scope. -->
-          <Condition>(flow.is_public_endpoint != "true") AND (request.header.Authorization ~~ "^[Bb][Ee][Aa][Rr][Ee][Rr]\\b.*") AND ((jwt.verify-oauth-jwt.header.typ != "at+jwt") OR !(jwt.verify-oauth-jwt.claim.scope ~~ "(^|.* )mcp( .*|$)"))</Condition>
+          <Condition>(flow.is_public_endpoint != "true") AND (request.header.Authorization != null) AND (request.header.Authorization ~~ "^[Bb][Ee][Aa][Rr][Ee][Rr]( |$).*") AND ((jwt.verify-oauth-jwt.header.typ != "at+jwt") OR !(jwt.verify-oauth-jwt.claim.scope ~~ "(^|.* )mcp( .*|$)"))</Condition>
           <Name>reject-invalid-oauth-token</Name>
         </Step>
         <Step>
-          <Condition>(flow.is_public_endpoint != "true") AND !(request.header.Authorization ~~ "^[Bb][Ee][Aa][Rr][Ee][Rr]\\b.*")</Condition>
+          <Condition>(flow.is_public_endpoint != "true") AND ((request.header.Authorization = null) OR !(request.header.Authorization ~~ "^[Bb][Ee][Aa][Rr][Ee][Rr]( |$).*"))</Condition>
           <Name>verify-api-key-in-header</Name>
         </Step>
         <Step>
