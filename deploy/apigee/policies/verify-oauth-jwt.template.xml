@@ -8,7 +8,4 @@
   </PublicKey>
   <Issuer>REPLACE_WITH_OAUTH_ISSUER</Issuer>
   <Audience>REPLACE_WITH_OAUTH_AUDIENCE</Audience>
-  <AdditionalClaims>
-    <Claim name="scope" type="string">mcp</Claim>
-  </AdditionalClaims>
 </VerifyJWT>

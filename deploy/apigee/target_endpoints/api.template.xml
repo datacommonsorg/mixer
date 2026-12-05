@@ -28,7 +28,7 @@
       </Step>
     </FaultRule>
     <FaultRule name="handle_OAuthJWTInvalid">
-      <Condition>(jwt.verify-oauth-jwt.failed = true) AND (fault.name != "ErrorRetrievingJWKS")</Condition>
+      <Condition>(fault.policy.name = "verify-oauth-jwt") AND (fault.name != "ErrorRetrievingJWKS")</Condition>
       <Step>
         <Name>rewrite-oauth-unauthorized</Name>
       </Step>
@@ -152,8 +152,8 @@
           <Name>verify-oauth-jwt</Name>
         </Step>
         <Step>
-          <!-- Enforce RFC 9068 typ="at+jwt" since Apigee VerifyJWT disallows typ in AdditionalHeaders. -->
-          <Condition>(flow.is_public_endpoint != "true") AND (request.header.Authorization ~~ "^[Bb][Ee][Aa][Rr][Ee][Rr]\\b.*") AND (jwt.verify-oauth-jwt.header.typ != "at+jwt")</Condition>
+          <!-- Enforce RFC 9068 typ="at+jwt" and space-delimited "mcp" scope. -->
+          <Condition>(flow.is_public_endpoint != "true") AND (request.header.Authorization ~~ "^[Bb][Ee][Aa][Rr][Ee][Rr]\\b.*") AND ((jwt.verify-oauth-jwt.header.typ != "at+jwt") OR !(jwt.verify-oauth-jwt.claim.scope ~~ "(^|.* )mcp( .*|$)"))</Condition>
           <Name>reject-invalid-oauth-token</Name>
         </Step>
         <Step>
