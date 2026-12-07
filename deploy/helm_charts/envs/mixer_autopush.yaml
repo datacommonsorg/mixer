@@ -1,5 +1,15 @@
+# Overrides for standalone Mixer (datcom-mixer-autopush).
+# Base defaults come from deploy/helm_charts/mixer/values.yaml.
+#
+# Website's bundled Mixer overrides are independent and configured at
+# deploy/helm_charts/envs/website_mixer_autopush.yaml.
+
+# ----------------------------------------------------------------------------
+# Read by website's scripts/deploy_cloud_esp.sh and tools/clearcache/run.sh
+# via yq (not used by Helm templates).
 project: datcom-mixer-autopush
 cluster_prefix: mixer
+# ----------------------------------------------------------------------------
 
 # Helm config
 mixer:
@@ -27,9 +37,7 @@ ingress:
       ingress.gcp.kubernetes.io/pre-shared-cert: "mixer-certificate,multi-domain-2026",
     }
 
-# TODO(/v2/resolve cleanup): Remove this once /v2/resolve always requires an api key.
 esp:
-  v2_resolve_allow_unregistered: false
   transcodingIgnoreUnknownQueryParameters: true
   transcodingQueryParametersDisableUnescapePlus: false
 

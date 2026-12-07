@@ -27,6 +27,7 @@ proxies:
       - rewrite-missing-allow-header-error
       - enforce-quota-limit
       - rewrite-quota-exceeded-message
+      - mcp-spike-arrest
       - set-southbound-key
       - strip-api-key-header-and-params
       - block-internal-only-endpoints

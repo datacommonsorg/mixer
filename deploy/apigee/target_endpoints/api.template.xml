@@ -139,6 +139,13 @@
           </Condition>
           <Name>enforce-quota-limit</Name>
         </Step>
+        <Step>
+          <Condition>
+            (proxy.pathsuffix MatchesPath "/mcp") OR
+            (proxy.pathsuffix MatchesPath "/mcp/**")
+          </Condition>
+          <Name>mcp-spike-arrest</Name>
+        </Step>
       </Request>
     </Flow>
   </Flows>

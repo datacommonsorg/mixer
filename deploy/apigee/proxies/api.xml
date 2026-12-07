@@ -11,6 +11,7 @@
     <Policy>rewrite-missing-allow-header-error</Policy>
     <Policy>enforce-quota-limit</Policy>
     <Policy>rewrite-quota-exceeded-message</Policy>
+    <Policy>mcp-spike-arrest</Policy>
     <Policy>set-southbound-key</Policy>
     <Policy>strip-api-key-header-and-params</Policy>
     <Policy>block-internal-only-endpoints</Policy>
