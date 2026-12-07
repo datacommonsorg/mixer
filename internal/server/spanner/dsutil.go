@@ -140,11 +140,11 @@ func getOffset(nextToken, dataSourceID, legacyID string) (offset int, isExhauste
 		return 0, true, nil
 	}
 
-	spannerInfo, ok := dataSourceInfo.GetDataSourceInfo().(*pbv2.Pagination_DataSourceInfo_SpannerInfo)
-	if !ok {
+	spannerInfo := dataSourceInfo.GetSpannerInfo()
+	if spannerInfo == nil {
 		return 0, false, status.Errorf(codes.InvalidArgument, "invalid pagination token: unexpected data source info for spanner data source id: %s", dataSourceID)
 	}
-	return int(spannerInfo.SpannerInfo.GetOffset()), false, nil
+	return int(spannerInfo.GetOffset()), false, nil
 }
 
 // nextSpannerOffset returns the offset for the next page and whether another
