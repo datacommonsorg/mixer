@@ -824,18 +824,11 @@ func TestNodeEdgesToLinkedGraph(t *testing.T) {
 }
 
 func TestGetOffset(t *testing.T) {
-	const (
-		dataSourceID = "spanner"
-		legacyID     = "spanner-projects/datcom-store/instances/dc-graph/databases/dc_graph"
-	)
+	const dataSourceID = "spanner"
 
 	tokenForThisSource, err := getNextToken(100, dataSourceID)
 	if err != nil {
 		t.Fatalf("getNextToken(100, %q) error = %v", dataSourceID, err)
-	}
-	tokenForLegacySource, err := getNextToken(250, legacyID)
-	if err != nil {
-		t.Fatalf("getNextToken(250, %q) error = %v", legacyID, err)
 	}
 	tokenForOtherSource, err := getNextToken(100, "spanner-other-db")
 	if err != nil {
@@ -869,11 +862,6 @@ func TestGetOffset(t *testing.T) {
 			wantOffset: 100,
 		},
 		{
-			name:       "cursor for legacy uri source id",
-			nextToken:  tokenForLegacySource,
-			wantOffset: 250,
-		},
-		{
 			name:            "source dropped from token",
 			nextToken:       tokenForOtherSource,
 			wantIsExhausted: true,
@@ -892,12 +880,12 @@ func TestGetOffset(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			offset, isExhausted, err := getOffset(tc.nextToken, dataSourceID, legacyID)
+			offset, isExhausted, err := getOffset(tc.nextToken, dataSourceID)
 			if gotCode := status.Code(err); gotCode != tc.wantCode {
-				t.Fatalf("getOffset(%q, %q, %q) code = %v, want %v (err: %v)", tc.nextToken, dataSourceID, legacyID, gotCode, tc.wantCode, err)
+				t.Fatalf("getOffset(%q, %q) code = %v, want %v (err: %v)", tc.nextToken, dataSourceID, gotCode, tc.wantCode, err)
 			}
 			if offset != tc.wantOffset || isExhausted != tc.wantIsExhausted {
-				t.Errorf("getOffset(%q, %q, %q) = (%d, %t), want (%d, %t)", tc.nextToken, dataSourceID, legacyID, offset, isExhausted, tc.wantOffset, tc.wantIsExhausted)
+				t.Errorf("getOffset(%q, %q) = (%d, %t), want (%d, %t)", tc.nextToken, dataSourceID, offset, isExhausted, tc.wantOffset, tc.wantIsExhausted)
 			}
 		})
 	}
@@ -905,22 +893,19 @@ func TestGetOffset(t *testing.T) {
 
 func TestSpannerDataSourceId(t *testing.T) {
 	tests := []struct {
-		name         string
-		opts         *SpannerDataSourceOptions
-		wantID       string
-		wantLegacyID string
+		name   string
+		opts   *SpannerDataSourceOptions
+		wantID string
 	}{
 		{
-			name:         "default logical id hides database uri and retains legacy fallback",
-			opts:         nil,
-			wantID:       "spanner",
-			wantLegacyID: "spanner-mock",
+			name:   "default logical id hides database uri",
+			opts:   nil,
+			wantID: "spanner",
 		},
 		{
-			name:         "custom logical id override disables legacy fallback",
-			opts:         &SpannerDataSourceOptions{LogicalID: "spanner-custom"},
-			wantID:       "spanner-custom",
-			wantLegacyID: "",
+			name:   "custom logical id override",
+			opts:   &SpannerDataSourceOptions{LogicalID: "spanner-custom"},
+			wantID: "spanner-custom",
 		},
 	}
 
@@ -929,9 +914,6 @@ func TestSpannerDataSourceId(t *testing.T) {
 			ds := NewSpannerDataSource(&coordinateMockSpannerClient{}, tc.opts)
 			if got := ds.Id(); got != tc.wantID {
 				t.Errorf("Id() = %q, want %q", got, tc.wantID)
-			}
-			if got := ds.legacyPaginationID(); got != tc.wantLegacyID {
-				t.Errorf("legacyPaginationID() = %q, want %q", got, tc.wantLegacyID)
 			}
 		})
 	}

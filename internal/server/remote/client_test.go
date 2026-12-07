@@ -157,10 +157,10 @@ func TestRemoteClientNodeKeepsCallerPaginationToken(t *testing.T) {
 		t.Fatalf("NewRemoteClient() error = %v", err)
 	}
 
-	// Legacy domain-keyed tokens still resolve during rolling deploys.
+	// The remote data source keys its pagination info by the logical "remote" ID.
 	callerToken, err := util.EncodeProto(&pbv2.Pagination{
 		Info: []*pbv2.Pagination_DataSourceInfo{{
-			Id: ts.URL,
+			Id: "remote",
 			DataSourceInfo: &pbv2.Pagination_DataSourceInfo_StringInfo{
 				StringInfo: remoteToken,
 			},
@@ -188,22 +188,15 @@ func TestRemoteClientNodeKeepsCallerPaginationToken(t *testing.T) {
 }
 
 func TestRemoteClientNodeUsesLogicalPaginationID(t *testing.T) {
-	const (
-		incomingRemoteToken = "upstream-page-1"
-		outgoingRemoteToken = "upstream-page-2"
-	)
-
 	tests := []struct {
-		name            string
-		useLegacyDomain bool
+		name                string
+		incomingRemoteToken string
+		outgoingRemoteToken string
 	}{
 		{
-			name:            "logical remote id token emits logical remote id",
-			useLegacyDomain: false,
-		},
-		{
-			name:            "legacy domain token resolves and upgrades to logical remote id",
-			useLegacyDomain: true,
+			name:                "logical remote id token emits logical remote id",
+			incomingRemoteToken: "upstream-page-1",
+			outgoingRemoteToken: "upstream-page-2",
 		},
 	}
 
@@ -224,7 +217,7 @@ func TestRemoteClientNodeUsesLogicalPaginationID(t *testing.T) {
 				sentNextToken = sentReq.GetNextToken()
 				w.Header().Set("Content-Type", "application/json")
 				w.WriteHeader(http.StatusOK)
-				_, _ = w.Write([]byte(`{"nextToken":"` + outgoingRemoteToken + `"}`))
+				_, _ = w.Write([]byte(`{"nextToken":"` + tc.outgoingRemoteToken + `"}`))
 			}))
 			defer ts.Close()
 
@@ -240,15 +233,11 @@ func TestRemoteClientNodeUsesLogicalPaginationID(t *testing.T) {
 				t.Errorf("RemoteDataSource.Id() = %q, want %q", got, "remote")
 			}
 
-			tokenID := "remote"
-			if tc.useLegacyDomain {
-				tokenID = ts.URL
-			}
 			callerToken, err := util.EncodeProto(&pbv2.Pagination{
 				Info: []*pbv2.Pagination_DataSourceInfo{{
-					Id: tokenID,
+					Id: "remote",
 					DataSourceInfo: &pbv2.Pagination_DataSourceInfo_StringInfo{
-						StringInfo: incomingRemoteToken,
+						StringInfo: tc.incomingRemoteToken,
 					},
 				}},
 			})
@@ -268,8 +257,8 @@ func TestRemoteClientNodeUsesLogicalPaginationID(t *testing.T) {
 			if got := req.GetNextToken(); got != callerToken {
 				t.Errorf("caller request next token = %q, want %q", got, callerToken)
 			}
-			if sentNextToken != incomingRemoteToken {
-				t.Errorf("remote received next token = %q, want %q", sentNextToken, incomingRemoteToken)
+			if sentNextToken != tc.incomingRemoteToken {
+				t.Errorf("remote received next token = %q, want %q", sentNextToken, tc.incomingRemoteToken)
 			}
 
 			decoded, err := pagination.DecodeNextToken(resp.GetNextToken())
@@ -280,7 +269,7 @@ func TestRemoteClientNodeUsesLogicalPaginationID(t *testing.T) {
 				Info: []*pbv2.Pagination_DataSourceInfo{{
 					Id: "remote",
 					DataSourceInfo: &pbv2.Pagination_DataSourceInfo_StringInfo{
-						StringInfo: outgoingRemoteToken,
+						StringInfo: tc.outgoingRemoteToken,
 					},
 				}},
 			}

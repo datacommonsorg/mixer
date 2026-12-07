@@ -38,8 +38,6 @@ type RemoteClient struct {
 	metadata   *resource.Metadata
 	httpClient *http.Client
 	id         string
-	// TODO(b/559774812): Remove legacyID fallback after rollout completes.
-	legacyID string
 }
 
 // NewRemoteClient creates a new RemoteClient.
@@ -51,7 +49,6 @@ func NewRemoteClient(metadata *resource.Metadata) (*RemoteClient, error) {
 		metadata:   metadata,
 		httpClient: &http.Client{},
 		id:         string(datasource.TypeRemote),
-		legacyID:   metadata.RemoteMixerDomain,
 	}, nil
 }
 
@@ -59,7 +56,7 @@ func (rc *RemoteClient) Node(ctx context.Context, req *pbv2.NodeRequest) (*pbv2.
 	// |req| belongs to the caller and is shared across the concurrent data source
 	// fan-out, so peel the per-source |next_token| out of a private copy.
 	req = proto.Clone(req).(*pbv2.NodeRequest)
-	isExhausted, err := updateNodeRequestNextToken(req, rc.id, rc.legacyID)
+	isExhausted, err := updateNodeRequestNextToken(req, rc.id)
 	if err != nil {
 		return nil, err
 	}

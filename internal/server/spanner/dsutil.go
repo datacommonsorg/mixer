@@ -110,9 +110,8 @@ func nodePropsToNodeResponse(propsBySubjectID map[string][]*Property) *pbv2.Node
 	return nodeResponse
 }
 
-// getOffset returns the read offset for a given Spanner data source id (or
-// optional legacy URI-based id during rollout), and reports whether the source
-// has already returned all of its rows.
+// getOffset returns the read offset for a given Spanner data source id, and
+// reports whether the source has already returned all of its rows.
 //
 // MergeMultiNode drops a source from the merged token once that source stops
 // returning a cursor, so a non-empty nextToken with no entry for dataSourceID
@@ -122,7 +121,7 @@ func nodePropsToNodeResponse(propsBySubjectID map[string][]*Property) *pbv2.Node
 //
 // An empty nextToken is the first page, which every source participates in, so
 // it reports offset 0 and isExhausted false.
-func getOffset(nextToken, dataSourceID, legacyID string) (offset int, isExhausted bool, err error) {
+func getOffset(nextToken, dataSourceID string) (offset int, isExhausted bool, err error) {
 	if nextToken == "" {
 		return 0, false, nil
 	}
@@ -132,10 +131,7 @@ func getOffset(nextToken, dataSourceID, legacyID string) (offset int, isExhauste
 		return 0, false, err
 	}
 
-	dataSourceInfo, found, err := pagination.FindDataSourceInfo(info, dataSourceID, legacyID)
-	if err != nil {
-		return 0, false, err
-	}
+	dataSourceInfo, found := pagination.FindDataSourceInfo(info, dataSourceID)
 	if !found {
 		return 0, true, nil
 	}

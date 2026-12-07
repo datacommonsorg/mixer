@@ -540,12 +540,6 @@ func TestFindDataSourceInfo(t *testing.T) {
 			SpannerInfo: &pbv2.SpannerInfo{Offset: 100},
 		},
 	}
-	legacyEntry := &pbv2.Pagination_DataSourceInfo{
-		Id: "spanner-projects/p/instances/i/databases/d",
-		DataSourceInfo: &pbv2.Pagination_DataSourceInfo_SpannerInfo{
-			SpannerInfo: &pbv2.SpannerInfo{Offset: 200},
-		},
-	}
 	remoteEntry := &pbv2.Pagination_DataSourceInfo{
 		Id: "remote",
 		DataSourceInfo: &pbv2.Pagination_DataSourceInfo_StringInfo{
@@ -557,53 +551,27 @@ func TestFindDataSourceInfo(t *testing.T) {
 		name      string
 		info      []*pbv2.Pagination_DataSourceInfo
 		id        string
-		legacyID  string
 		want      *pbv2.Pagination_DataSourceInfo
 		wantFound bool
-		wantCode  codes.Code
 	}{
 		{
 			name:      "exact logical id match",
 			info:      []*pbv2.Pagination_DataSourceInfo{remoteEntry, spannerEntry},
 			id:        "spanner",
-			legacyID:  legacyEntry.Id,
 			want:      spannerEntry,
 			wantFound: true,
-		},
-		{
-			name:      "legacy id fallback match",
-			info:      []*pbv2.Pagination_DataSourceInfo{legacyEntry},
-			id:        "spanner",
-			legacyID:  legacyEntry.Id,
-			want:      legacyEntry,
-			wantFound: true,
-		},
-		{
-			name:     "ambiguous token with both legacy and logical id rejected",
-			info:     []*pbv2.Pagination_DataSourceInfo{legacyEntry, spannerEntry},
-			id:       "spanner",
-			legacyID: legacyEntry.Id,
-			wantCode: codes.InvalidArgument,
 		},
 		{
 			name:      "missing source returns not found",
 			info:      []*pbv2.Pagination_DataSourceInfo{remoteEntry},
 			id:        "spanner",
-			legacyID:  legacyEntry.Id,
 			wantFound: false,
 		},
 	}
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			got, found, err := FindDataSourceInfo(&pbv2.Pagination{Info: tc.info}, tc.id, tc.legacyID)
-			if gotCode := status.Code(err); gotCode != tc.wantCode {
-				t.Fatalf("FindDataSourceInfo() code = %v, want %v (err: %v)", gotCode, tc.wantCode, err)
-			}
-			if tc.wantCode != codes.OK {
-				checkSingleStatusMessage(t, err)
-				return
-			}
+			got, found := FindDataSourceInfo(&pbv2.Pagination{Info: tc.info}, tc.id)
 			if found != tc.wantFound {
 				t.Fatalf("FindDataSourceInfo() found = %v, want %v", found, tc.wantFound)
 			}

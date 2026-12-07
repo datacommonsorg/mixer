@@ -60,31 +60,17 @@ func DecodeNextToken(s string) (*pbv2.Pagination, error) {
 	return result, nil
 }
 
-// FindDataSourceInfo returns the pagination entry for id, falling back to an
-// optional legacyID during rollout. If both id and legacyID are present in p,
-// it returns an InvalidArgument error rather than letting legacyID shadow id.
-func FindDataSourceInfo(p *pbv2.Pagination, id, legacyID string) (*pbv2.Pagination_DataSourceInfo, bool, error) {
-	var exactMatch, legacyMatch *pbv2.Pagination_DataSourceInfo
+// FindDataSourceInfo returns the pagination entry for id, if present.
+func FindDataSourceInfo(p *pbv2.Pagination, id string) (*pbv2.Pagination_DataSourceInfo, bool) {
+	if id == "" {
+		return nil, false
+	}
 	for _, dsi := range p.GetInfo() {
-		switch dsi.GetId() {
-		case id:
-			exactMatch = dsi
-		default:
-			if legacyID != "" && legacyID != id && dsi.GetId() == legacyID {
-				legacyMatch = dsi
-			}
+		if dsi != nil && dsi.GetId() == id {
+			return dsi, true
 		}
 	}
-	if exactMatch != nil && legacyMatch != nil {
-		return nil, false, status.Errorf(codes.InvalidArgument, "invalid pagination token: ambiguous entries for data source %q", id)
-	}
-	if exactMatch != nil {
-		return exactMatch, true, nil
-	}
-	if legacyMatch != nil {
-		return legacyMatch, true, nil
-	}
-	return nil, false, nil
+	return nil, false
 }
 
 func decodeToken[T proto.Message](s string, dst T) (T, error) {

@@ -154,7 +154,7 @@ func (sds *SpannerDataSource) Node(ctx context.Context, req *pbv2.NodeRequest, p
 	// A source that has returned all of its rows is dropped from the merged
 	// pagination token, so a token with no entry for this source means there is
 	// nothing left to return. Querying anyway would restart at offset 0.
-	offset, isExhausted, err := getOffset(req.GetNextToken(), sds.Id(), sds.legacyPaginationID())
+	offset, isExhausted, err := getOffset(req.GetNextToken(), sds.Id())
 	if err != nil {
 		return nil, err
 	}
@@ -1350,20 +1350,4 @@ func (sds *SpannerDataSource) FilterStatVarsByEntity(ctx context.Context, req *p
 	return &pb.FilterStatVarsByEntityResponse{
 		StatVars: result,
 	}, nil
-}
-
-// legacyPaginationID returns the pre-logical-ID pagination key ("spanner-<dbURI>")
-// for the default Spanner source so in-flight and cached tokens issued before
-// rollout continue to resolve. Sources configured with a custom LogicalID never
-// issued legacy URI tokens and return "".
-// TODO(b/559774812): Remove legacy URI fallback after rollout completes.
-func (sds *SpannerDataSource) legacyPaginationID() string {
-	if sds.id != string(datasource.TypeSpanner) || sds.client == nil {
-		return ""
-	}
-	clientID := sds.client.Id()
-	if clientID == "" {
-		return ""
-	}
-	return fmt.Sprintf("%s-%s", string(sds.Type()), clientID)
 }

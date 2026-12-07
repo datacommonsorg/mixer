@@ -36,7 +36,7 @@ import (
 // An empty caller token is the first page, so req.NextToken is left empty and
 // isExhausted is false. On the exhausted path req is left untouched, so it
 // still carries the caller's merged token: callers must not issue it.
-func updateNodeRequestNextToken(req *pbv2.NodeRequest, id, legacyID string) (isExhausted bool, err error) {
+func updateNodeRequestNextToken(req *pbv2.NodeRequest, id string) (isExhausted bool, err error) {
 	if req.GetNextToken() == "" {
 		return false, nil
 	}
@@ -46,10 +46,7 @@ func updateNodeRequestNextToken(req *pbv2.NodeRequest, id, legacyID string) (isE
 		return false, err
 	}
 
-	dataSourceInfo, found, err := pagination.FindDataSourceInfo(info, id, legacyID)
-	if err != nil {
-		return false, err
-	}
+	dataSourceInfo, found := pagination.FindDataSourceInfo(info, id)
 	if !found {
 		return true, nil
 	}
