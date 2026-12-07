@@ -67,7 +67,11 @@ func main() {
 
 	ctx := context.Background()
 	rdb := redis.NewClient(options)
-	defer rdb.Close()
+	defer func() {
+		if err := rdb.Close(); err != nil {
+			fmt.Printf("Warning: failed to close redis client: %v\n", err)
+		}
+	}()
 
 	if err := rdb.FlushAll(ctx).Err(); err != nil {
 		fmt.Printf("Error clearing redis cache: %s\n", redisAddr)

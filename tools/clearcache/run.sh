@@ -51,7 +51,7 @@ fi
 gcloud container clusters get-credentials "$CLUSTER_NAME" \
   ${REGION:+--region="$REGION"} ${ZONE:+--zone="$ZONE"} --project="$PROJECT_ID"
 
-POD_NAME=$(kubectl get pods -n mixer -l app.kubernetes.io/name=mixer -o=jsonpath='{.items[0].metadata.name}')
+POD_NAME=$(kubectl get pods -n mixer -l app.kubernetes.io/name=mixer --field-selector=status.phase=Running -o=jsonpath='{.items[0].metadata.name}')
 if [ -z "$POD_NAME" ]; then
   echo "Error: Could not find mixer pod in namespace 'mixer'. Exiting."
   exit 1
