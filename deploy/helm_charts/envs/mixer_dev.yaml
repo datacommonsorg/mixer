@@ -24,8 +24,8 @@ mixer:
     configFile: |
       instances:
         - region: "us-central1"
-          host: "10.152.182.67"
-          port: "6379"
+          host: "10.118.201.195"
+          port: "6378"
   enableOtlp: true
   enableMcpPreview: true
 
