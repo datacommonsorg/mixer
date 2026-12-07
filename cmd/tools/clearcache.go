@@ -15,8 +15,8 @@
 // A tool to flush (clear) the redis cache.
 // This tool is intended to be run on a kubernetes container.
 
-// Usage on kubernetes:
-// /go/bin/tools/clearcache --redis_host=REDIS_HOST [--redis_port=REDIS_PORT]
+// Usage on kubernetes (reads REDIS_INFO, REDIS_PASSWORD, REDIS_CA_CERT from env):
+// /go/bin/tools/clearcache [--redis_host=REDIS_HOST] [--redis_port=REDIS_PORT]
 // Usage on local:
 // go run cmd/tools/clearcache.go --redis_host=REDIS_HOST [--redis_port=REDIS_PORT]
 package main
@@ -27,30 +27,49 @@ import (
 	"fmt"
 	"os"
 
+	dcredis "github.com/datacommonsorg/mixer/internal/server/redis"
 	"github.com/go-redis/redis/v8"
 )
 
 var (
-	redisHost = flag.String("redis_host", "", "The redis host.")
-	redisPort = flag.String("redis_port", "6379", "The redis port.")
+	redisHost = flag.String("redis_host", "", "The redis host. If empty, resolved from REDIS_INFO env var.")
+	redisPort = flag.String("redis_port", "6379", "The redis port (used when --redis_host is set).")
 )
 
 func main() {
 	flag.Parse()
 
-	if *redisHost == "" {
-		fmt.Println("Error: Redis host not specified.")
+	var redisAddr string
+	if *redisHost != "" {
+		redisAddr = fmt.Sprintf("%s:%s", *redisHost, *redisPort)
+	} else {
+		redisInfo := os.Getenv("REDIS_INFO")
+		if redisInfo == "" {
+			fmt.Println("REDIS_INFO not configured and --redis_host not specified; skipping cache clear.")
+			return
+		}
+		var err error
+		redisAddr, err = dcredis.GetRedisAddress(redisInfo)
+		if err != nil {
+			fmt.Printf("Error resolving redis address from REDIS_INFO: %v\n", err)
+			os.Exit(1)
+		}
+	}
+
+	options, err := dcredis.BuildRedisOptions(redisAddr, &dcredis.CacheClientOptions{
+		Password: os.Getenv("REDIS_PASSWORD"),
+		CaCert:   os.Getenv("REDIS_CA_CERT"),
+	})
+	if err != nil {
+		fmt.Printf("Error building redis client options: %v\n", err)
 		os.Exit(1)
 	}
 
 	ctx := context.Background()
-	redisAddr := fmt.Sprintf("%s:%s", *redisHost, *redisPort)
-	rdb := redis.NewClient(&redis.Options{
-		Addr: redisAddr,
-	})
+	rdb := redis.NewClient(options)
+	defer rdb.Close()
 
-	err := rdb.FlushAll(ctx).Err()
-	if err != nil {
+	if err := rdb.FlushAll(ctx).Err(); err != nil {
 		fmt.Printf("Error clearing redis cache: %s\n", redisAddr)
 		fmt.Printf("Error: %v\n", err)
 		os.Exit(1)
