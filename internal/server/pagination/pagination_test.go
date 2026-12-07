@@ -15,6 +15,7 @@
 package pagination
 
 import (
+	"math"
 	"strings"
 	"testing"
 
@@ -382,6 +383,32 @@ func TestDecodeNextToken_TamperedCursorValidation(t *testing.T) {
 			},
 		},
 		{
+			name: "spanner_offset_exceeds_max",
+			info: &pbv2.Pagination{
+				Info: []*pbv2.Pagination_DataSourceInfo{
+					{
+						Id: "spanner",
+						DataSourceInfo: &pbv2.Pagination_DataSourceInfo_SpannerInfo{
+							SpannerInfo: &pbv2.SpannerInfo{Offset: MaxSpannerOffset + 1},
+						},
+					},
+				},
+			},
+		},
+		{
+			name: "spanner_offset_max_int32",
+			info: &pbv2.Pagination{
+				Info: []*pbv2.Pagination_DataSourceInfo{
+					{
+						Id: "spanner",
+						DataSourceInfo: &pbv2.Pagination_DataSourceInfo_SpannerInfo{
+							SpannerInfo: &pbv2.SpannerInfo{Offset: math.MaxInt32},
+						},
+					},
+				},
+			},
+		},
+		{
 			name: "negative_nested_bigtable_item",
 			info: &pbv2.Pagination{
 				Info: []*pbv2.Pagination_DataSourceInfo{
@@ -403,6 +430,38 @@ func TestDecodeNextToken_TamperedCursorValidation(t *testing.T) {
 					{
 						Id:             "bigtable",
 						DataSourceInfo: nil,
+					},
+				},
+			},
+		},
+		{
+			name: "empty_data_source_id",
+			info: &pbv2.Pagination{
+				Info: []*pbv2.Pagination_DataSourceInfo{
+					{
+						Id: "",
+						DataSourceInfo: &pbv2.Pagination_DataSourceInfo_SpannerInfo{
+							SpannerInfo: &pbv2.SpannerInfo{Offset: 10},
+						},
+					},
+				},
+			},
+		},
+		{
+			name: "duplicate_data_source_id",
+			info: &pbv2.Pagination{
+				Info: []*pbv2.Pagination_DataSourceInfo{
+					{
+						Id: "spanner",
+						DataSourceInfo: &pbv2.Pagination_DataSourceInfo_SpannerInfo{
+							SpannerInfo: &pbv2.SpannerInfo{Offset: 10},
+						},
+					},
+					{
+						Id: "spanner",
+						DataSourceInfo: &pbv2.Pagination_DataSourceInfo_SpannerInfo{
+							SpannerInfo: &pbv2.SpannerInfo{Offset: 20},
+						},
 					},
 				},
 			},
@@ -435,6 +494,123 @@ func TestDecodeNextToken_TamperedCursorValidation(t *testing.T) {
 	})
 	if err == nil {
 		t.Error("validatePagination(nil BigtableInfo) = nil, want error")
+	}
+}
+
+func TestDecodeNextToken_MaxSpannerOffsetAllowed(t *testing.T) {
+	tests := []struct {
+		name   string
+		offset int32
+	}{
+		{name: "zero", offset: 0},
+		{name: "exact_max", offset: MaxSpannerOffset},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			want := &pbv2.Pagination{
+				Info: []*pbv2.Pagination_DataSourceInfo{
+					{
+						Id: "spanner",
+						DataSourceInfo: &pbv2.Pagination_DataSourceInfo_SpannerInfo{
+							SpannerInfo: &pbv2.SpannerInfo{Offset: tc.offset},
+						},
+					},
+				},
+			}
+			token, err := util.EncodeProto(want)
+			if err != nil {
+				t.Fatalf("EncodeProto() unexpected error: %v", err)
+			}
+			got, err := DecodeNextToken(token)
+			if err != nil {
+				t.Fatalf("DecodeNextToken(%d) unexpected error: %v", tc.offset, err)
+			}
+			if diff := cmp.Diff(want, got, protocmp.Transform()); diff != "" {
+				t.Errorf("DecodeNextToken(%d) mismatch (-want +got):\n%s", tc.offset, diff)
+			}
+		})
+	}
+}
+
+func TestFindDataSourceInfo(t *testing.T) {
+	spannerEntry := &pbv2.Pagination_DataSourceInfo{
+		Id: "spanner",
+		DataSourceInfo: &pbv2.Pagination_DataSourceInfo_SpannerInfo{
+			SpannerInfo: &pbv2.SpannerInfo{Offset: 100},
+		},
+	}
+	legacyEntry := &pbv2.Pagination_DataSourceInfo{
+		Id: "spanner-projects/p/instances/i/databases/d",
+		DataSourceInfo: &pbv2.Pagination_DataSourceInfo_SpannerInfo{
+			SpannerInfo: &pbv2.SpannerInfo{Offset: 200},
+		},
+	}
+	remoteEntry := &pbv2.Pagination_DataSourceInfo{
+		Id: "remote",
+		DataSourceInfo: &pbv2.Pagination_DataSourceInfo_StringInfo{
+			StringInfo: "cursor",
+		},
+	}
+
+	tests := []struct {
+		name      string
+		info      []*pbv2.Pagination_DataSourceInfo
+		id        string
+		legacyID  string
+		want      *pbv2.Pagination_DataSourceInfo
+		wantFound bool
+		wantCode  codes.Code
+	}{
+		{
+			name:      "exact logical id match",
+			info:      []*pbv2.Pagination_DataSourceInfo{remoteEntry, spannerEntry},
+			id:        "spanner",
+			legacyID:  legacyEntry.Id,
+			want:      spannerEntry,
+			wantFound: true,
+		},
+		{
+			name:      "legacy id fallback match",
+			info:      []*pbv2.Pagination_DataSourceInfo{legacyEntry},
+			id:        "spanner",
+			legacyID:  legacyEntry.Id,
+			want:      legacyEntry,
+			wantFound: true,
+		},
+		{
+			name:     "ambiguous token with both legacy and logical id rejected",
+			info:     []*pbv2.Pagination_DataSourceInfo{legacyEntry, spannerEntry},
+			id:       "spanner",
+			legacyID: legacyEntry.Id,
+			wantCode: codes.InvalidArgument,
+		},
+		{
+			name:      "missing source returns not found",
+			info:      []*pbv2.Pagination_DataSourceInfo{remoteEntry},
+			id:        "spanner",
+			legacyID:  legacyEntry.Id,
+			wantFound: false,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got, found, err := FindDataSourceInfo(&pbv2.Pagination{Info: tc.info}, tc.id, tc.legacyID)
+			if gotCode := status.Code(err); gotCode != tc.wantCode {
+				t.Fatalf("FindDataSourceInfo() code = %v, want %v (err: %v)", gotCode, tc.wantCode, err)
+			}
+			if tc.wantCode != codes.OK {
+				checkSingleStatusMessage(t, err)
+				return
+			}
+			if found != tc.wantFound {
+				t.Fatalf("FindDataSourceInfo() found = %v, want %v", found, tc.wantFound)
+			}
+			if diff := cmp.Diff(tc.want, got, protocmp.Transform()); diff != "" {
+				t.Errorf("FindDataSourceInfo() mismatch (-want +got):\n%s", diff)
+			}
+		})
 	}
 }
 

@@ -26,6 +26,7 @@ import (
 	sdmxpb "github.com/datacommonsorg/mixer/internal/proto/sdmx"
 	pbv1 "github.com/datacommonsorg/mixer/internal/proto/v1"
 	pbv2 "github.com/datacommonsorg/mixer/internal/proto/v2"
+	"github.com/datacommonsorg/mixer/internal/server/datasource"
 	"github.com/datacommonsorg/mixer/internal/server/resource"
 
 	"github.com/datacommonsorg/mixer/internal/util"
@@ -37,6 +38,8 @@ type RemoteClient struct {
 	metadata   *resource.Metadata
 	httpClient *http.Client
 	id         string
+	// TODO(b/559774812): Remove legacyID fallback after rollout completes.
+	legacyID string
 }
 
 // NewRemoteClient creates a new RemoteClient.
@@ -47,7 +50,8 @@ func NewRemoteClient(metadata *resource.Metadata) (*RemoteClient, error) {
 	return &RemoteClient{
 		metadata:   metadata,
 		httpClient: &http.Client{},
-		id:         metadata.RemoteMixerDomain,
+		id:         string(datasource.TypeRemote),
+		legacyID:   metadata.RemoteMixerDomain,
 	}, nil
 }
 
@@ -55,7 +59,7 @@ func (rc *RemoteClient) Node(ctx context.Context, req *pbv2.NodeRequest) (*pbv2.
 	// |req| belongs to the caller and is shared across the concurrent data source
 	// fan-out, so peel the per-source |next_token| out of a private copy.
 	req = proto.Clone(req).(*pbv2.NodeRequest)
-	isExhausted, err := updateNodeRequestNextToken(req, rc.id)
+	isExhausted, err := updateNodeRequestNextToken(req, rc.id, rc.legacyID)
 	if err != nil {
 		return nil, err
 	}

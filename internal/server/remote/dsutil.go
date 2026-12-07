@@ -17,11 +17,11 @@
 package remote
 
 import (
-	"fmt"
-
 	pbv2 "github.com/datacommonsorg/mixer/internal/proto/v2"
 	"github.com/datacommonsorg/mixer/internal/server/pagination"
 	"github.com/datacommonsorg/mixer/internal/util"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 )
 
 // updateNodeRequestNextToken rewrites req.NextToken to the cursor this remote
@@ -36,7 +36,7 @@ import (
 // An empty caller token is the first page, so req.NextToken is left empty and
 // isExhausted is false. On the exhausted path req is left untouched, so it
 // still carries the caller's merged token: callers must not issue it.
-func updateNodeRequestNextToken(req *pbv2.NodeRequest, id string) (isExhausted bool, err error) {
+func updateNodeRequestNextToken(req *pbv2.NodeRequest, id, legacyID string) (isExhausted bool, err error) {
 	if req.GetNextToken() == "" {
 		return false, nil
 	}
@@ -46,19 +46,21 @@ func updateNodeRequestNextToken(req *pbv2.NodeRequest, id string) (isExhausted b
 		return false, err
 	}
 
-	for _, dataSourceInfo := range info.Info {
-		if dataSourceInfo.GetId() == id {
-			stringInfo, ok := dataSourceInfo.GetDataSourceInfo().(*pbv2.Pagination_DataSourceInfo_StringInfo)
-			if !ok {
-				return false, fmt.Errorf("found different data source info for remote data source id: %s", id)
-			}
-
-			req.NextToken = stringInfo.StringInfo
-			return false, nil
-		}
+	dataSourceInfo, found, err := pagination.FindDataSourceInfo(info, id, legacyID)
+	if err != nil {
+		return false, err
+	}
+	if !found {
+		return true, nil
 	}
 
-	return true, nil
+	stringInfo, ok := dataSourceInfo.GetDataSourceInfo().(*pbv2.Pagination_DataSourceInfo_StringInfo)
+	if !ok {
+		return false, status.Errorf(codes.InvalidArgument, "invalid pagination token: unexpected data source info for remote data source id: %s", id)
+	}
+
+	req.NextToken = stringInfo.StringInfo
+	return false, nil
 }
 
 // updateNodeResponseNextToken updates the NodeResponse nextToken from a remote data source.

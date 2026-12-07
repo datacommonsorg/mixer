@@ -26,8 +26,6 @@ func TestId(t *testing.T) {
 		t.Fatalf("Could not open test database: %v", err)
 	}
 
-	assert.Equal(t, "sqlite-../../test/sqlquery/key_value/datacommons.db", sqlClient.id)
-
 	sqlDataSource := NewSQLDataSource(sqlClient, nil)
-	assert.Equal(t, "sql-sqlite-../../test/sqlquery/key_value/datacommons.db", sqlDataSource.Id())
+	assert.Equal(t, "sql", sqlDataSource.Id())
 }

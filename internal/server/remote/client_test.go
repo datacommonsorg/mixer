@@ -23,6 +23,7 @@ import (
 
 	sdmxpb "github.com/datacommonsorg/mixer/internal/proto/sdmx"
 	pbv2 "github.com/datacommonsorg/mixer/internal/proto/v2"
+	"github.com/datacommonsorg/mixer/internal/server/pagination"
 	"github.com/datacommonsorg/mixer/internal/server/resource"
 	"github.com/datacommonsorg/mixer/internal/util"
 	"github.com/google/go-cmp/cmp"
@@ -156,7 +157,7 @@ func TestRemoteClientNodeKeepsCallerPaginationToken(t *testing.T) {
 		t.Fatalf("NewRemoteClient() error = %v", err)
 	}
 
-	// The remote data source keys its pagination info by the remote mixer domain.
+	// Legacy domain-keyed tokens still resolve during rolling deploys.
 	callerToken, err := util.EncodeProto(&pbv2.Pagination{
 		Info: []*pbv2.Pagination_DataSourceInfo{{
 			Id: ts.URL,
@@ -183,6 +184,110 @@ func TestRemoteClientNodeKeepsCallerPaginationToken(t *testing.T) {
 	}
 	if sentNextToken != remoteToken {
 		t.Errorf("remote received next token = %q, want %q", sentNextToken, remoteToken)
+	}
+}
+
+func TestRemoteClientNodeUsesLogicalPaginationID(t *testing.T) {
+	const (
+		incomingRemoteToken = "upstream-page-1"
+		outgoingRemoteToken = "upstream-page-2"
+	)
+
+	tests := []struct {
+		name            string
+		useLegacyDomain bool
+	}{
+		{
+			name:            "logical remote id token emits logical remote id",
+			useLegacyDomain: false,
+		},
+		{
+			name:            "legacy domain token resolves and upgrades to logical remote id",
+			useLegacyDomain: true,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			var sentNextToken string
+			ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				body, err := io.ReadAll(r.Body)
+				if err != nil {
+					t.Errorf("reading remote request body: %v", err)
+					return
+				}
+				sentReq := &pbv2.NodeRequest{}
+				if err := protojson.Unmarshal(body, sentReq); err != nil {
+					t.Errorf("unmarshaling remote request: %v", err)
+					return
+				}
+				sentNextToken = sentReq.GetNextToken()
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(http.StatusOK)
+				_, _ = w.Write([]byte(`{"nextToken":"` + outgoingRemoteToken + `"}`))
+			}))
+			defer ts.Close()
+
+			client, err := NewRemoteClient(&resource.Metadata{
+				RemoteMixerDomain: ts.URL,
+				RemoteMixerAPIKey: "test-api-key",
+			})
+			if err != nil {
+				t.Fatalf("NewRemoteClient() error = %v", err)
+			}
+			ds := NewRemoteDataSource(client)
+			if got := ds.Id(); got != "remote" {
+				t.Errorf("RemoteDataSource.Id() = %q, want %q", got, "remote")
+			}
+
+			tokenID := "remote"
+			if tc.useLegacyDomain {
+				tokenID = ts.URL
+			}
+			callerToken, err := util.EncodeProto(&pbv2.Pagination{
+				Info: []*pbv2.Pagination_DataSourceInfo{{
+					Id: tokenID,
+					DataSourceInfo: &pbv2.Pagination_DataSourceInfo_StringInfo{
+						StringInfo: incomingRemoteToken,
+					},
+				}},
+			})
+			if err != nil {
+				t.Fatalf("EncodeProto() error = %v", err)
+			}
+
+			req := &pbv2.NodeRequest{
+				Nodes:     []string{"geoId/06"},
+				Property:  "->name",
+				NextToken: callerToken,
+			}
+			resp, err := ds.Node(context.Background(), req, 100)
+			if err != nil {
+				t.Fatalf("Node() error = %v", err)
+			}
+			if got := req.GetNextToken(); got != callerToken {
+				t.Errorf("caller request next token = %q, want %q", got, callerToken)
+			}
+			if sentNextToken != incomingRemoteToken {
+				t.Errorf("remote received next token = %q, want %q", sentNextToken, incomingRemoteToken)
+			}
+
+			decoded, err := pagination.DecodeNextToken(resp.GetNextToken())
+			if err != nil {
+				t.Fatalf("DecodeNextToken() error = %v", err)
+			}
+			wantPagination := &pbv2.Pagination{
+				Info: []*pbv2.Pagination_DataSourceInfo{{
+					Id: "remote",
+					DataSourceInfo: &pbv2.Pagination_DataSourceInfo_StringInfo{
+						StringInfo: outgoingRemoteToken,
+					},
+				}},
+			}
+			if diff := cmp.Diff(wantPagination, decoded, protocmp.Transform()); diff != "" {
+				t.Errorf("decoded response next_token mismatch (-want +got):\n%s", diff)
+			}
+		})
 	}
 }
 

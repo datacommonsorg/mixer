@@ -38,6 +38,8 @@ import (
 	"github.com/datacommonsorg/mixer/internal/translator/types"
 	"github.com/datacommonsorg/mixer/internal/util"
 
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -108,8 +110,9 @@ func nodePropsToNodeResponse(propsBySubjectID map[string][]*Property) *pbv2.Node
 	return nodeResponse
 }
 
-// getOffset returns the read offset for a given Spanner data source id, and
-// reports whether that source has already returned all of its rows.
+// getOffset returns the read offset for a given Spanner data source id (or
+// optional legacy URI-based id during rollout), and reports whether the source
+// has already returned all of its rows.
 //
 // MergeMultiNode drops a source from the merged token once that source stops
 // returning a cursor, so a non-empty nextToken with no entry for dataSourceID
@@ -119,7 +122,7 @@ func nodePropsToNodeResponse(propsBySubjectID map[string][]*Property) *pbv2.Node
 //
 // An empty nextToken is the first page, which every source participates in, so
 // it reports offset 0 and isExhausted false.
-func getOffset(nextToken, dataSourceID string) (offset int, isExhausted bool, err error) {
+func getOffset(nextToken, dataSourceID, legacyID string) (offset int, isExhausted bool, err error) {
 	if nextToken == "" {
 		return 0, false, nil
 	}
@@ -129,17 +132,29 @@ func getOffset(nextToken, dataSourceID string) (offset int, isExhausted bool, er
 		return 0, false, err
 	}
 
-	for _, dataSourceInfo := range info.Info {
-		if dataSourceInfo.GetId() == dataSourceID {
-			spannerInfo, ok := dataSourceInfo.GetDataSourceInfo().(*pbv2.Pagination_DataSourceInfo_SpannerInfo)
-			if !ok {
-				return 0, false, fmt.Errorf("found different data source info for spanner data source id: %s", dataSourceID)
-			}
-			return int(spannerInfo.SpannerInfo.GetOffset()), false, nil
-		}
+	dataSourceInfo, found, err := pagination.FindDataSourceInfo(info, dataSourceID, legacyID)
+	if err != nil {
+		return 0, false, err
+	}
+	if !found {
+		return 0, true, nil
 	}
 
-	return 0, true, nil
+	spannerInfo, ok := dataSourceInfo.GetDataSourceInfo().(*pbv2.Pagination_DataSourceInfo_SpannerInfo)
+	if !ok {
+		return 0, false, status.Errorf(codes.InvalidArgument, "invalid pagination token: unexpected data source info for spanner data source id: %s", dataSourceID)
+	}
+	return int(spannerInfo.SpannerInfo.GetOffset()), false, nil
+}
+
+// nextSpannerOffset returns the offset for the next page and whether another
+// page is permitted within pagination.MaxSpannerOffset.
+func nextSpannerOffset(offset, pageSize int) (int, bool) {
+	nextOffset := offset + pageSize
+	if nextOffset > pagination.MaxSpannerOffset {
+		return 0, false
+	}
+	return nextOffset, true
 }
 
 // getNextToken encodes next offset in a nextToken string.
@@ -211,6 +226,7 @@ func nodeEdgesToNodeResponse(nodes []string, edgesBySubjectID map[string][]*Edge
 	sortedNodes := slices.Compact(slices.Sorted(slices.Values(nodes)))
 
 	rows := 0
+	truncated := false
 	for _, subjectID := range sortedNodes {
 		edges, ok := edgesBySubjectID[subjectID]
 		if !ok {
@@ -222,14 +238,17 @@ func nodeEdgesToNodeResponse(nodes []string, edgesBySubjectID map[string][]*Edge
 
 		// We requested pageSize+1 rows,
 		// so having this many rows indicates that we have at least one more request,
-		// so generate nextToken.
-		if rows == pageSize+1 && nodeResponse.NextToken == "" {
+		// so generate nextToken when the next offset stays within MaxSpannerOffset.
+		if rows == pageSize+1 && !truncated {
+			truncated = true
 			edges = edges[:len(edges)-1]
-			nextToken, err := getNextToken(offset+pageSize, id)
-			if err != nil {
-				return nil, err
+			if nextOffset, ok := nextSpannerOffset(offset, pageSize); ok {
+				nextToken, err := getNextToken(nextOffset, id)
+				if err != nil {
+					return nil, err
+				}
+				nodeResponse.NextToken = nextToken
 			}
-			nodeResponse.NextToken = nextToken
 		}
 
 		linkedGraph, err := nodeEdgesToLinkedGraph(edges)

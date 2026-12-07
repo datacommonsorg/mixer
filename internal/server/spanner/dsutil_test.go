@@ -19,11 +19,15 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/datacommonsorg/mixer/internal/merger"
 	pb "github.com/datacommonsorg/mixer/internal/proto"
 	pbv2 "github.com/datacommonsorg/mixer/internal/proto/v2"
+	"github.com/datacommonsorg/mixer/internal/server/pagination"
 	v2 "github.com/datacommonsorg/mixer/internal/server/v2"
 	"github.com/datacommonsorg/mixer/internal/util"
 	"github.com/google/go-cmp/cmp"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/testing/protocmp"
 )
 
@@ -820,11 +824,18 @@ func TestNodeEdgesToLinkedGraph(t *testing.T) {
 }
 
 func TestGetOffset(t *testing.T) {
-	const dataSourceID = "spanner-test-db"
+	const (
+		dataSourceID = "spanner"
+		legacyID     = "spanner-projects/datcom-store/instances/dc-graph/databases/dc_graph"
+	)
 
 	tokenForThisSource, err := getNextToken(100, dataSourceID)
 	if err != nil {
 		t.Fatalf("getNextToken(100, %q) error = %v", dataSourceID, err)
+	}
+	tokenForLegacySource, err := getNextToken(250, legacyID)
+	if err != nil {
+		t.Fatalf("getNextToken(250, %q) error = %v", legacyID, err)
 	}
 	tokenForOtherSource, err := getNextToken(100, "spanner-other-db")
 	if err != nil {
@@ -847,15 +858,20 @@ func TestGetOffset(t *testing.T) {
 		nextToken       string
 		wantOffset      int
 		wantIsExhausted bool
-		wantErr         bool
+		wantCode        codes.Code
 	}{
 		{
 			name: "first page",
 		},
 		{
-			name:       "cursor for this source",
+			name:       "cursor for logical source id",
 			nextToken:  tokenForThisSource,
 			wantOffset: 100,
+		},
+		{
+			name:       "cursor for legacy uri source id",
+			nextToken:  tokenForLegacySource,
+			wantOffset: 250,
 		},
 		{
 			name:            "source dropped from token",
@@ -865,23 +881,135 @@ func TestGetOffset(t *testing.T) {
 		{
 			name:      "non-spanner info for this source",
 			nextToken: tokenWithRemoteInfo,
-			wantErr:   true,
+			wantCode:  codes.InvalidArgument,
 		},
 		{
 			name:      "malformed token",
 			nextToken: "!!!",
-			wantErr:   true,
+			wantCode:  codes.InvalidArgument,
 		},
 	}
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			offset, isExhausted, err := getOffset(tc.nextToken, dataSourceID)
-			if (err != nil) != tc.wantErr {
-				t.Fatalf("getOffset(%q, %q) error = %v, wantErr %v", tc.nextToken, dataSourceID, err, tc.wantErr)
+			offset, isExhausted, err := getOffset(tc.nextToken, dataSourceID, legacyID)
+			if gotCode := status.Code(err); gotCode != tc.wantCode {
+				t.Fatalf("getOffset(%q, %q, %q) code = %v, want %v (err: %v)", tc.nextToken, dataSourceID, legacyID, gotCode, tc.wantCode, err)
 			}
 			if offset != tc.wantOffset || isExhausted != tc.wantIsExhausted {
-				t.Errorf("getOffset(%q, %q) = (%d, %t), want (%d, %t)", tc.nextToken, dataSourceID, offset, isExhausted, tc.wantOffset, tc.wantIsExhausted)
+				t.Errorf("getOffset(%q, %q, %q) = (%d, %t), want (%d, %t)", tc.nextToken, dataSourceID, legacyID, offset, isExhausted, tc.wantOffset, tc.wantIsExhausted)
+			}
+		})
+	}
+}
+
+func TestSpannerDataSourceId(t *testing.T) {
+	tests := []struct {
+		name         string
+		opts         *SpannerDataSourceOptions
+		wantID       string
+		wantLegacyID string
+	}{
+		{
+			name:         "default logical id hides database uri and retains legacy fallback",
+			opts:         nil,
+			wantID:       "spanner",
+			wantLegacyID: "spanner-mock",
+		},
+		{
+			name:         "custom logical id override disables legacy fallback",
+			opts:         &SpannerDataSourceOptions{LogicalID: "spanner-custom"},
+			wantID:       "spanner-custom",
+			wantLegacyID: "",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			ds := NewSpannerDataSource(&coordinateMockSpannerClient{}, tc.opts)
+			if got := ds.Id(); got != tc.wantID {
+				t.Errorf("Id() = %q, want %q", got, tc.wantID)
+			}
+			if got := ds.legacyPaginationID(); got != tc.wantLegacyID {
+				t.Errorf("legacyPaginationID() = %q, want %q", got, tc.wantLegacyID)
+			}
+		})
+	}
+}
+
+func TestNodeEdgesToNodeResponseMaxSpannerOffsetBoundary(t *testing.T) {
+	const pageSize = 2
+
+	tests := []struct {
+		name          string
+		nodes         []string
+		edges         map[string][]*Edge
+		offset        int
+		wantNextToken bool
+		wantNextOff   int32
+	}{
+		{
+			name:          "next offset equal to MaxSpannerOffset emits valid next token",
+			nodes:         []string{"a"},
+			edges:         map[string][]*Edge{"a": {testEdge("a", "p", "v1"), testEdge("a", "p", "v2"), testEdge("a", "p", "v3")}},
+			offset:        pagination.MaxSpannerOffset - pageSize,
+			wantNextToken: true,
+			wantNextOff:   pagination.MaxSpannerOffset,
+		},
+		{
+			name:   "next offset exceeding MaxSpannerOffset omits next token",
+			nodes:  []string{"a"},
+			edges:  map[string][]*Edge{"a": {testEdge("a", "p", "v1"), testEdge("a", "p", "v2"), testEdge("a", "p", "v3")}},
+			offset: pagination.MaxSpannerOffset - pageSize + 1,
+		},
+		{
+			name:   "offset at MaxSpannerOffset omits next token",
+			nodes:  []string{"a"},
+			edges:  map[string][]*Edge{"a": {testEdge("a", "p", "v1"), testEdge("a", "p", "v2"), testEdge("a", "p", "v3")}},
+			offset: pagination.MaxSpannerOffset,
+		},
+		{
+			name:  "multi-node request with empty trailing node at MaxSpannerOffset boundary does not panic",
+			nodes: []string{"a", "b"},
+			edges: map[string][]*Edge{
+				"a": {testEdge("a", "p", "v1"), testEdge("a", "p", "v2"), testEdge("a", "p", "v3")},
+				"b": {},
+			},
+			offset: pagination.MaxSpannerOffset,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			resp, err := nodeEdgesToNodeResponse(tc.nodes, tc.edges, "spanner", pageSize, tc.offset)
+			if err != nil {
+				t.Fatalf("nodeEdgesToNodeResponse() unexpected error: %v", err)
+			}
+			merged, err := merger.MergeMultiNode([]*pbv2.NodeResponse{resp})
+			if err != nil {
+				t.Fatalf("MergeMultiNode() unexpected error: %v", err)
+			}
+			if tc.wantNextToken {
+				if merged.GetNextToken() == "" {
+					t.Fatalf("MergeMultiNode() next_token = empty, want token for offset %d", tc.wantNextOff)
+				}
+				decoded, err := pagination.DecodeNextToken(merged.GetNextToken())
+				if err != nil {
+					t.Fatalf("DecodeNextToken() unexpected error: %v", err)
+				}
+				want := &pbv2.Pagination{
+					Info: []*pbv2.Pagination_DataSourceInfo{{
+						Id: "spanner",
+						DataSourceInfo: &pbv2.Pagination_DataSourceInfo_SpannerInfo{
+							SpannerInfo: &pbv2.SpannerInfo{Offset: tc.wantNextOff},
+						},
+					}},
+				}
+				if diff := cmp.Diff(want, decoded, protocmp.Transform()); diff != "" {
+					t.Errorf("decoded next_token mismatch (-want +got):\n%s", diff)
+				}
+			} else if merged.GetNextToken() != "" {
+				t.Errorf("MergeMultiNode() next_token = %q, want empty", merged.GetNextToken())
 			}
 		})
 	}

@@ -219,6 +219,9 @@ func setupInternal(
 		sources = append(sources, remoteDataSource)
 	}
 
+	if err := datasources.ValidateUniqueSourceIDs(sources); err != nil {
+		return nil, func() {}, err
+	}
 	dataSources := datasources.NewDataSources(sources, remoteDataSource)
 	// Processors
 	processors := []*dispatcher.Processor{}

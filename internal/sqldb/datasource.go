@@ -46,9 +46,9 @@ func (sds *SQLDataSource) Type() datasource.DataSourceType {
 	return datasource.TypeSQL
 }
 
-// Id returns the id of the data source.
+// Id returns the logical id of the data source.
 func (sds *SQLDataSource) Id() string {
-	return fmt.Sprintf("%s-%s", string(sds.Type()), sds.client.id)
+	return string(sds.Type())
 }
 
 // Node retrieves node data from SQL.

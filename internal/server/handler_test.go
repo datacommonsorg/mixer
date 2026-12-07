@@ -22,10 +22,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/datacommonsorg/mixer/internal/featureflags"
 	pb "github.com/datacommonsorg/mixer/internal/proto"
+	"github.com/datacommonsorg/mixer/internal/server/datasource"
 	"github.com/datacommonsorg/mixer/internal/server/datasources"
 	"github.com/datacommonsorg/mixer/internal/server/dispatcher"
 	"github.com/datacommonsorg/mixer/internal/server/resource"
+	"github.com/datacommonsorg/mixer/internal/server/spanner"
 	"github.com/datacommonsorg/mixer/internal/store"
 	"github.com/google/go-cmp/cmp"
 	"google.golang.org/protobuf/encoding/protojson"
@@ -80,6 +83,56 @@ func TestGetVersionOmitsUnavailableSpannerStalenessTimestamp(t *testing.T) {
 			}
 			if got.GetSpannerStalenessTimestamp() != nil {
 				t.Fatalf("GetVersion().spanner_staleness_timestamp = %v, want nil", got.GetSpannerStalenessTimestamp())
+			}
+		})
+	}
+}
+
+func TestGetVersionOmitsInternalSpannerURI(t *testing.T) {
+	const spannerURI = "projects/datcom-store/instances/dc-graph-prod/databases/dc_graph"
+
+	tests := []struct {
+		name string
+		opts *spanner.SpannerDataSourceOptions
+		want []string
+	}{
+		{
+			name: "default spanner logical id and redacted feature flag",
+			opts: nil,
+			want: []string{"spanner"},
+		},
+		{
+			name: "custom spanner logical id and redacted feature flag",
+			opts: &spanner.SpannerDataSourceOptions{LogicalID: "spanner-secondary"},
+			want: []string{"spanner-secondary"},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			sources := datasources.NewDataSources(
+				[]datasource.DataSource{spanner.NewSpannerDataSource(nil, tc.opts)},
+				nil,
+			)
+			srv := &Server{
+				store:      &store.Store{},
+				metadata:   &resource.Metadata{},
+				dispatcher: dispatcher.NewDispatcher(nil, sources),
+				flags: &featureflags.Flags{
+					UseSpannerGraph:      true,
+					SpannerGraphDatabase: spannerURI,
+				},
+			}
+
+			got, err := srv.GetVersion(context.Background(), &pb.GetVersionRequest{})
+			if err != nil {
+				t.Fatalf("GetVersion() error = %v", err)
+			}
+			if diff := cmp.Diff(tc.want, got.GetDataSourceIds()); diff != "" {
+				t.Errorf("GetVersion().DataSourceIds mismatch (-want +got):\n%s", diff)
+			}
+			if strings.Contains(got.GetFeatureFlags(), spannerURI) || strings.Contains(got.GetFeatureFlags(), "SpannerGraphDatabase") {
+				t.Errorf("GetVersion().FeatureFlags leaked SpannerGraphDatabase: %s", got.GetFeatureFlags())
 			}
 		})
 	}

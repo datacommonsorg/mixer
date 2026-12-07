@@ -58,6 +58,7 @@ var svgGroupInfoExclusionList = map[string]struct{}{
 
 // SpannerDataSource represents a data source that interacts with Spanner.
 type SpannerDataSource struct {
+	id              string
 	client          SpannerClient
 	recogPlaceStore *files.RecogPlaceStore
 	mapsClient      internalmaps.MapsClient
@@ -73,6 +74,9 @@ const (
 )
 
 type SpannerDataSourceOptions struct {
+	// LogicalID overrides the default "spanner" logical ID when wiring multiple
+	// Spanner data sources in one Mixer instance.
+	LogicalID        string
 	RecogPlaceStore  *files.RecogPlaceStore
 	MapsClient       internalmaps.MapsClient
 	TopicExpander    resolvev2.TopicExpander
@@ -85,14 +89,19 @@ func NewSpannerDataSource(
 	opts *SpannerDataSourceOptions,
 ) *SpannerDataSource {
 	var searchConfigPath string
+	id := string(datasource.TypeSpanner)
 	if opts != nil {
 		searchConfigPath = opts.SearchConfigPath
+		if opts.LogicalID != "" {
+			id = opts.LogicalID
+		}
 	}
 	cfg, err := loadSpannerSearchConfig(searchConfigPath)
 	if err != nil {
 		slog.Error("Failed to load Spanner search config", "path", searchConfigPath, "error", err)
 	}
 	sds := &SpannerDataSource{
+		id:           id,
 		client:       client,
 		searchConfig: cfg,
 	}
@@ -119,9 +128,9 @@ func (sds *SpannerDataSource) Type() datasource.DataSourceType {
 	return datasource.TypeSpanner
 }
 
-// Id returns the id of the data source.
+// Id returns the logical id of the data source.
 func (sds *SpannerDataSource) Id() string {
-	return fmt.Sprintf("%s-%s", string(sds.Type()), sds.client.Id())
+	return sds.id
 }
 
 // Node retrieves node data from Spanner.
@@ -145,7 +154,7 @@ func (sds *SpannerDataSource) Node(ctx context.Context, req *pbv2.NodeRequest, p
 	// A source that has returned all of its rows is dropped from the merged
 	// pagination token, so a token with no entry for this source means there is
 	// nothing left to return. Querying anyway would restart at offset 0.
-	offset, isExhausted, err := getOffset(req.GetNextToken(), sds.Id())
+	offset, isExhausted, err := getOffset(req.GetNextToken(), sds.Id(), sds.legacyPaginationID())
 	if err != nil {
 		return nil, err
 	}
@@ -1341,4 +1350,20 @@ func (sds *SpannerDataSource) FilterStatVarsByEntity(ctx context.Context, req *p
 	return &pb.FilterStatVarsByEntityResponse{
 		StatVars: result,
 	}, nil
+}
+
+// legacyPaginationID returns the pre-logical-ID pagination key ("spanner-<dbURI>")
+// for the default Spanner source so in-flight and cached tokens issued before
+// rollout continue to resolve. Sources configured with a custom LogicalID never
+// issued legacy URI tokens and return "".
+// TODO(b/559774812): Remove legacy URI fallback after rollout completes.
+func (sds *SpannerDataSource) legacyPaginationID() string {
+	if sds.id != string(datasource.TypeSpanner) || sds.client == nil {
+		return ""
+	}
+	clientID := sds.client.Id()
+	if clientID == "" {
+		return ""
+	}
+	return fmt.Sprintf("%s-%s", string(sds.Type()), clientID)
 }

@@ -36,7 +36,7 @@ type Flags struct {
 	// Spanner Graph database for Spanner DataSource.
 	// This is temporarily loaded from flags vs spanner_graph_info.yaml.
 	// TODO: Once the Spanner instance is stable, revert to using the config.
-	SpannerGraphDatabase string `yaml:"SpannerGraphDatabase"`
+	SpannerGraphDatabase string `yaml:"SpannerGraphDatabase" json:"-"`
 	// Whether to use stale reads for Spanner.
 	UseStaleReads bool `yaml:"UseStaleReads"`
 	// Whether to enable the embeddings resolver.
