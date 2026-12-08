@@ -107,9 +107,9 @@ func TestMCPRequestBodySizeLimit(t *testing.T) {
 			wantStatus: http.StatusRequestEntityTooLarge,
 		},
 		{
-			name:       "oversize POST on versioned /v1 route with Content-Length over 1 MiB returns 413",
+			name:       "oversize POST on versioned /v2 route with Content-Length over 1 MiB returns 413",
 			method:     http.MethodPost,
-			path:       "/v1",
+			path:       "/v2",
 			bodyBytes:  int(maxMCPRequestBodyBytes) + 1,
 			wantStatus: http.StatusRequestEntityTooLarge,
 		},
