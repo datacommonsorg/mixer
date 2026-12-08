@@ -302,18 +302,18 @@ spec:
                   name: {{ include "mixer.fullname" $ }}-store-config
                   key: redis_info.yaml
                   optional: true
+          {{- if $.Values.mixer.redis.authSecretName }}
             - name: REDIS_PASSWORD
               valueFrom:
                 secretKeyRef:
-                  name: {{ $.Values.mixer.redis.authSecretName | default "mixer-redis-auth" }}
+                  name: {{ $.Values.mixer.redis.authSecretName }}
                   key: password
-                  optional: true
             - name: REDIS_CA_CERT
               valueFrom:
                 secretKeyRef:
-                  name: {{ $.Values.mixer.redis.authSecretName | default "mixer-redis-auth" }}
+                  name: {{ $.Values.mixer.redis.authSecretName }}
                   key: ca_cert
-                  optional: true
+          {{- end }}
           {{- end }}
             - name: MIXER_HASH
               valueFrom:

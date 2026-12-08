@@ -33,6 +33,7 @@ mixer:
   useSpannerGraph: true
   redis:
     enabled: true
+    authSecretName: "mixer-redis-auth"
     configFile: |
       instances:
         - region: "us-central1"
