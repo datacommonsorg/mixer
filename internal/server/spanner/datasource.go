@@ -58,7 +58,6 @@ var svgGroupInfoExclusionList = map[string]struct{}{
 
 // SpannerDataSource represents a data source that interacts with Spanner.
 type SpannerDataSource struct {
-	id              string
 	client          SpannerClient
 	recogPlaceStore *files.RecogPlaceStore
 	mapsClient      internalmaps.MapsClient
@@ -74,9 +73,6 @@ const (
 )
 
 type SpannerDataSourceOptions struct {
-	// LogicalID overrides the default "spanner" logical ID when wiring multiple
-	// Spanner data sources in one Mixer instance.
-	LogicalID        string
 	RecogPlaceStore  *files.RecogPlaceStore
 	MapsClient       internalmaps.MapsClient
 	TopicExpander    resolvev2.TopicExpander
@@ -89,19 +85,14 @@ func NewSpannerDataSource(
 	opts *SpannerDataSourceOptions,
 ) *SpannerDataSource {
 	var searchConfigPath string
-	id := string(datasource.TypeSpanner)
 	if opts != nil {
 		searchConfigPath = opts.SearchConfigPath
-		if opts.LogicalID != "" {
-			id = opts.LogicalID
-		}
 	}
 	cfg, err := loadSpannerSearchConfig(searchConfigPath)
 	if err != nil {
 		slog.Error("Failed to load Spanner search config", "path", searchConfigPath, "error", err)
 	}
 	sds := &SpannerDataSource{
-		id:           id,
 		client:       client,
 		searchConfig: cfg,
 	}
@@ -128,9 +119,9 @@ func (sds *SpannerDataSource) Type() datasource.DataSourceType {
 	return datasource.TypeSpanner
 }
 
-// Id returns the logical id of the data source.
+// Id returns the hashed id of the data source.
 func (sds *SpannerDataSource) Id() string {
-	return sds.id
+	return datasource.HashedID(sds.Type(), sds.client.Id())
 }
 
 // Node retrieves node data from Spanner.

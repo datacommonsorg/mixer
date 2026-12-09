@@ -38,7 +38,7 @@ func (rds *RemoteDataSource) Type() datasource.DataSourceType {
 	return datasource.TypeRemote
 }
 
-// Id returns the logical id of the data source.
+// Id returns the hashed id of the data source.
 func (rds *RemoteDataSource) Id() string {
 	return rds.client.id
 }

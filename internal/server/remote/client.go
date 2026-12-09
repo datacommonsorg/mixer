@@ -48,7 +48,7 @@ func NewRemoteClient(metadata *resource.Metadata) (*RemoteClient, error) {
 	return &RemoteClient{
 		metadata:   metadata,
 		httpClient: &http.Client{},
-		id:         string(datasource.TypeRemote),
+		id:         datasource.HashedID(datasource.TypeRemote, metadata.RemoteMixerDomain),
 	}, nil
 }
 

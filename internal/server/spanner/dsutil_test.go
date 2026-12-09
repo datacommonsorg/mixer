@@ -17,17 +17,17 @@ package spanner
 import (
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/datacommonsorg/mixer/internal/merger"
 	pb "github.com/datacommonsorg/mixer/internal/proto"
 	pbv2 "github.com/datacommonsorg/mixer/internal/proto/v2"
+	"github.com/datacommonsorg/mixer/internal/server/datasource"
 	"github.com/datacommonsorg/mixer/internal/server/pagination"
 	v2 "github.com/datacommonsorg/mixer/internal/server/v2"
 	"github.com/datacommonsorg/mixer/internal/util"
 	"github.com/google/go-cmp/cmp"
-	"google.golang.org/grpc/codes"
-	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/testing/protocmp"
 )
 
@@ -824,7 +824,7 @@ func TestNodeEdgesToLinkedGraph(t *testing.T) {
 }
 
 func TestGetOffset(t *testing.T) {
-	const dataSourceID = "spanner"
+	const dataSourceID = "spanner-test-db"
 
 	tokenForThisSource, err := getNextToken(100, dataSourceID)
 	if err != nil {
@@ -851,13 +851,13 @@ func TestGetOffset(t *testing.T) {
 		nextToken       string
 		wantOffset      int
 		wantIsExhausted bool
-		wantCode        codes.Code
+		wantErr         bool
 	}{
 		{
 			name: "first page",
 		},
 		{
-			name:       "cursor for logical source id",
+			name:       "cursor for this source",
 			nextToken:  tokenForThisSource,
 			wantOffset: 100,
 		},
@@ -869,20 +869,20 @@ func TestGetOffset(t *testing.T) {
 		{
 			name:      "non-spanner info for this source",
 			nextToken: tokenWithRemoteInfo,
-			wantCode:  codes.InvalidArgument,
+			wantErr:   true,
 		},
 		{
 			name:      "malformed token",
 			nextToken: "!!!",
-			wantCode:  codes.InvalidArgument,
+			wantErr:   true,
 		},
 	}
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			offset, isExhausted, err := getOffset(tc.nextToken, dataSourceID)
-			if gotCode := status.Code(err); gotCode != tc.wantCode {
-				t.Fatalf("getOffset(%q, %q) code = %v, want %v (err: %v)", tc.nextToken, dataSourceID, gotCode, tc.wantCode, err)
+			if (err != nil) != tc.wantErr {
+				t.Fatalf("getOffset(%q, %q) error = %v, wantErr %v", tc.nextToken, dataSourceID, err, tc.wantErr)
 			}
 			if offset != tc.wantOffset || isExhausted != tc.wantIsExhausted {
 				t.Errorf("getOffset(%q, %q) = (%d, %t), want (%d, %t)", tc.nextToken, dataSourceID, offset, isExhausted, tc.wantOffset, tc.wantIsExhausted)
@@ -891,29 +891,39 @@ func TestGetOffset(t *testing.T) {
 	}
 }
 
+type idMockSpannerClient struct {
+	SpannerClient
+	id string
+}
+
+func (m *idMockSpannerClient) Id() string { return m.id }
+
 func TestSpannerDataSourceId(t *testing.T) {
 	tests := []struct {
-		name   string
-		opts   *SpannerDataSourceOptions
-		wantID string
+		name     string
+		clientID string
+		otherID  string
 	}{
 		{
-			name:   "default logical id hides database uri",
-			opts:   nil,
-			wantID: "spanner",
-		},
-		{
-			name:   "custom logical id override",
-			opts:   &SpannerDataSourceOptions{LogicalID: "spanner-custom"},
-			wantID: "spanner-custom",
+			name:     "hashes database uri and distinguishes different databases",
+			clientID: "projects/datcom-store/instances/dc-graph-prod/databases/dc_graph",
+			otherID:  "projects/datcom-store/instances/dc-graph-staging/databases/dc_graph",
 		},
 	}
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			ds := NewSpannerDataSource(&coordinateMockSpannerClient{}, tc.opts)
-			if got := ds.Id(); got != tc.wantID {
-				t.Errorf("Id() = %q, want %q", got, tc.wantID)
+			ds := NewSpannerDataSource(&idMockSpannerClient{id: tc.clientID}, nil)
+			want := datasource.HashedID(datasource.TypeSpanner, tc.clientID)
+			if got := ds.Id(); got != want {
+				t.Errorf("Id() = %q, want %q", got, want)
+			}
+			if strings.Contains(ds.Id(), "datcom-store") || strings.Contains(ds.Id(), "dc_graph") {
+				t.Errorf("Id() = %q leaked raw database URI", ds.Id())
+			}
+			other := NewSpannerDataSource(&idMockSpannerClient{id: tc.otherID}, nil)
+			if ds.Id() == other.Id() {
+				t.Errorf("distinct database URIs produced identical Id() = %q", ds.Id())
 			}
 		})
 	}
@@ -921,12 +931,23 @@ func TestSpannerDataSourceId(t *testing.T) {
 
 func TestNodeEdgesToNodeResponseMaxSpannerOffsetBoundary(t *testing.T) {
 	const pageSize = 2
+	wantNodeA := &pbv2.LinkedGraph{
+		Arcs: map[string]*pbv2.Nodes{
+			"p": {
+				Nodes: []*pb.EntityInfo{
+					{Value: "v1"},
+					{Value: "v2"},
+				},
+			},
+		},
+	}
 
 	tests := []struct {
 		name          string
 		nodes         []string
 		edges         map[string][]*Edge
 		offset        int
+		wantData      map[string]*pbv2.LinkedGraph
 		wantNextToken bool
 		wantNextOff   int32
 	}{
@@ -935,20 +956,23 @@ func TestNodeEdgesToNodeResponseMaxSpannerOffsetBoundary(t *testing.T) {
 			nodes:         []string{"a"},
 			edges:         map[string][]*Edge{"a": {testEdge("a", "p", "v1"), testEdge("a", "p", "v2"), testEdge("a", "p", "v3")}},
 			offset:        pagination.MaxSpannerOffset - pageSize,
+			wantData:      map[string]*pbv2.LinkedGraph{"a": wantNodeA},
 			wantNextToken: true,
 			wantNextOff:   pagination.MaxSpannerOffset,
 		},
 		{
-			name:   "next offset exceeding MaxSpannerOffset omits next token",
-			nodes:  []string{"a"},
-			edges:  map[string][]*Edge{"a": {testEdge("a", "p", "v1"), testEdge("a", "p", "v2"), testEdge("a", "p", "v3")}},
-			offset: pagination.MaxSpannerOffset - pageSize + 1,
+			name:     "next offset exceeding MaxSpannerOffset omits next token",
+			nodes:    []string{"a"},
+			edges:    map[string][]*Edge{"a": {testEdge("a", "p", "v1"), testEdge("a", "p", "v2"), testEdge("a", "p", "v3")}},
+			offset:   pagination.MaxSpannerOffset - pageSize + 1,
+			wantData: map[string]*pbv2.LinkedGraph{"a": wantNodeA},
 		},
 		{
-			name:   "offset at MaxSpannerOffset omits next token",
-			nodes:  []string{"a"},
-			edges:  map[string][]*Edge{"a": {testEdge("a", "p", "v1"), testEdge("a", "p", "v2"), testEdge("a", "p", "v3")}},
-			offset: pagination.MaxSpannerOffset,
+			name:     "offset at MaxSpannerOffset omits next token",
+			nodes:    []string{"a"},
+			edges:    map[string][]*Edge{"a": {testEdge("a", "p", "v1"), testEdge("a", "p", "v2"), testEdge("a", "p", "v3")}},
+			offset:   pagination.MaxSpannerOffset,
+			wantData: map[string]*pbv2.LinkedGraph{"a": wantNodeA},
 		},
 		{
 			name:  "multi-node request with empty trailing node at MaxSpannerOffset boundary does not panic",
@@ -957,7 +981,8 @@ func TestNodeEdgesToNodeResponseMaxSpannerOffsetBoundary(t *testing.T) {
 				"a": {testEdge("a", "p", "v1"), testEdge("a", "p", "v2"), testEdge("a", "p", "v3")},
 				"b": {},
 			},
-			offset: pagination.MaxSpannerOffset,
+			offset:   pagination.MaxSpannerOffset,
+			wantData: map[string]*pbv2.LinkedGraph{"a": wantNodeA, "b": {}},
 		},
 	}
 
@@ -970,6 +995,9 @@ func TestNodeEdgesToNodeResponseMaxSpannerOffsetBoundary(t *testing.T) {
 			merged, err := merger.MergeMultiNode([]*pbv2.NodeResponse{resp})
 			if err != nil {
 				t.Fatalf("MergeMultiNode() unexpected error: %v", err)
+			}
+			if diff := cmp.Diff(tc.wantData, merged.GetData(), protocmp.Transform()); diff != "" {
+				t.Errorf("MergeMultiNode() data mismatch (-want +got):\n%s", diff)
 			}
 			if tc.wantNextToken {
 				if merged.GetNextToken() == "" {

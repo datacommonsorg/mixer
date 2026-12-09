@@ -60,19 +60,6 @@ func DecodeNextToken(s string) (*pbv2.Pagination, error) {
 	return result, nil
 }
 
-// FindDataSourceInfo returns the pagination entry for id, if present.
-func FindDataSourceInfo(p *pbv2.Pagination, id string) (*pbv2.Pagination_DataSourceInfo, bool) {
-	if id == "" {
-		return nil, false
-	}
-	for _, dsi := range p.GetInfo() {
-		if dsi != nil && dsi.GetId() == id {
-			return dsi, true
-		}
-	}
-	return nil, false
-}
-
 func decodeToken[T proto.Message](s string, dst T) (T, error) {
 	var zero T
 	if s == "" {
@@ -121,18 +108,10 @@ func validatePagination(p *pbv2.Pagination) error {
 	if p == nil {
 		return errors.New("pagination must not be nil")
 	}
-	seenIDs := make(map[string]struct{}, len(p.GetInfo()))
 	for _, dsi := range p.GetInfo() {
 		if dsi == nil {
 			return errors.New("data source info must not be nil")
 		}
-		if dsi.GetId() == "" {
-			return errors.New("data source id must not be empty")
-		}
-		if _, exists := seenIDs[dsi.GetId()]; exists {
-			return fmt.Errorf("duplicate data source id %q", dsi.GetId())
-		}
-		seenIDs[dsi.GetId()] = struct{}{}
 		switch info := dsi.GetDataSourceInfo().(type) {
 		case *pbv2.Pagination_DataSourceInfo_SpannerInfo:
 			if err := validateSpannerInfo(info.SpannerInfo); err != nil {

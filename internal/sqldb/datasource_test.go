@@ -17,6 +17,7 @@ package sqldb
 import (
 	"testing"
 
+	"github.com/datacommonsorg/mixer/internal/server/datasource"
 	"github.com/stretchr/testify/assert"
 )
 
@@ -26,6 +27,9 @@ func TestId(t *testing.T) {
 		t.Fatalf("Could not open test database: %v", err)
 	}
 
+	assert.Equal(t, "sqlite-../../test/sqlquery/key_value/datacommons.db", sqlClient.id)
+
 	sqlDataSource := NewSQLDataSource(sqlClient, nil)
-	assert.Equal(t, "sql", sqlDataSource.Id())
+	assert.Equal(t, datasource.HashedID(datasource.TypeSQL, sqlClient.id), sqlDataSource.Id())
+	assert.NotContains(t, sqlDataSource.Id(), "datacommons.db")
 }

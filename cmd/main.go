@@ -494,10 +494,6 @@ func main() {
 	}
 
 	// DataSources
-	if err := datasources.ValidateUniqueSourceIDs(sources); err != nil {
-		slog.Error("Invalid data source configuration", "error", err)
-		os.Exit(1)
-	}
 	dataSources := datasources.NewDataSources(sources, remoteDataSource)
 	slog.Info("DataSources initialized", "sources", dataSources.GetSources())
 

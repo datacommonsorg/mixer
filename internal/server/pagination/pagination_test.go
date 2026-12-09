@@ -434,38 +434,6 @@ func TestDecodeNextToken_TamperedCursorValidation(t *testing.T) {
 				},
 			},
 		},
-		{
-			name: "empty_data_source_id",
-			info: &pbv2.Pagination{
-				Info: []*pbv2.Pagination_DataSourceInfo{
-					{
-						Id: "",
-						DataSourceInfo: &pbv2.Pagination_DataSourceInfo_SpannerInfo{
-							SpannerInfo: &pbv2.SpannerInfo{Offset: 10},
-						},
-					},
-				},
-			},
-		},
-		{
-			name: "duplicate_data_source_id",
-			info: &pbv2.Pagination{
-				Info: []*pbv2.Pagination_DataSourceInfo{
-					{
-						Id: "spanner",
-						DataSourceInfo: &pbv2.Pagination_DataSourceInfo_SpannerInfo{
-							SpannerInfo: &pbv2.SpannerInfo{Offset: 10},
-						},
-					},
-					{
-						Id: "spanner",
-						DataSourceInfo: &pbv2.Pagination_DataSourceInfo_SpannerInfo{
-							SpannerInfo: &pbv2.SpannerInfo{Offset: 20},
-						},
-					},
-				},
-			},
-		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			token, err := util.EncodeProto(tc.info)
@@ -528,55 +496,6 @@ func TestDecodeNextToken_MaxSpannerOffsetAllowed(t *testing.T) {
 			}
 			if diff := cmp.Diff(want, got, protocmp.Transform()); diff != "" {
 				t.Errorf("DecodeNextToken(%d) mismatch (-want +got):\n%s", tc.offset, diff)
-			}
-		})
-	}
-}
-
-func TestFindDataSourceInfo(t *testing.T) {
-	spannerEntry := &pbv2.Pagination_DataSourceInfo{
-		Id: "spanner",
-		DataSourceInfo: &pbv2.Pagination_DataSourceInfo_SpannerInfo{
-			SpannerInfo: &pbv2.SpannerInfo{Offset: 100},
-		},
-	}
-	remoteEntry := &pbv2.Pagination_DataSourceInfo{
-		Id: "remote",
-		DataSourceInfo: &pbv2.Pagination_DataSourceInfo_StringInfo{
-			StringInfo: "cursor",
-		},
-	}
-
-	tests := []struct {
-		name      string
-		info      []*pbv2.Pagination_DataSourceInfo
-		id        string
-		want      *pbv2.Pagination_DataSourceInfo
-		wantFound bool
-	}{
-		{
-			name:      "exact logical id match",
-			info:      []*pbv2.Pagination_DataSourceInfo{remoteEntry, spannerEntry},
-			id:        "spanner",
-			want:      spannerEntry,
-			wantFound: true,
-		},
-		{
-			name:      "missing source returns not found",
-			info:      []*pbv2.Pagination_DataSourceInfo{remoteEntry},
-			id:        "spanner",
-			wantFound: false,
-		},
-	}
-
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			got, found := FindDataSourceInfo(&pbv2.Pagination{Info: tc.info}, tc.id)
-			if found != tc.wantFound {
-				t.Fatalf("FindDataSourceInfo() found = %v, want %v", found, tc.wantFound)
-			}
-			if diff := cmp.Diff(tc.want, got, protocmp.Transform()); diff != "" {
-				t.Errorf("FindDataSourceInfo() mismatch (-want +got):\n%s", diff)
 			}
 		})
 	}

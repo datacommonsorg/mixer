@@ -18,10 +18,7 @@ import (
 	"testing"
 
 	pbv2 "github.com/datacommonsorg/mixer/internal/proto/v2"
-	"github.com/datacommonsorg/mixer/internal/util"
 	"github.com/google/go-cmp/cmp"
-	"google.golang.org/grpc/codes"
-	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/testing/protocmp"
 )
 
@@ -29,31 +26,18 @@ func TestUpdateNodeRequestNextToken(t *testing.T) {
 	cmpOpts := cmp.Options{
 		protocmp.Transform(),
 	}
-	wrongTypeToken, err := util.EncodeProto(&pbv2.Pagination{
-		Info: []*pbv2.Pagination_DataSourceInfo{{
-			Id: "remote",
-			DataSourceInfo: &pbv2.Pagination_DataSourceInfo_SpannerInfo{
-				SpannerInfo: &pbv2.SpannerInfo{Offset: 10},
-			},
-		}},
-	})
-	if err != nil {
-		t.Fatalf("util.EncodeProto() error = %v", err)
-	}
 
 	for _, c := range []struct {
 		req             *pbv2.NodeRequest
 		id              string
 		wantNextToken   string
 		wantIsExhausted bool
-		wantCode        codes.Code
 	}{
 		{
 			&pbv2.NodeRequest{},
 			"remote",
 			"",
 			false,
-			codes.OK,
 		},
 		{
 			// Token holding entries for other sources only: this source finished
@@ -64,7 +48,6 @@ func TestUpdateNodeRequestNextToken(t *testing.T) {
 			"remote",
 			"H4sIAAAAAAAA/+Li5+IoLkjMy0stMpRi5uhQRxIwkmLmeMEOAAAA//8BAAD//6VaKZYiAAAA",
 			true,
-			codes.OK,
 		},
 		{
 			// Token holding a cursor for this source.
@@ -74,22 +57,11 @@ func TestUpdateNodeRequestNextToken(t *testing.T) {
 			"remote",
 			"test string info",
 			false,
-			codes.OK,
-		},
-		{
-			// Token with a non-StringInfo oneof for remote returns InvalidArgument.
-			&pbv2.NodeRequest{
-				NextToken: wrongTypeToken,
-			},
-			"remote",
-			wrongTypeToken,
-			false,
-			codes.InvalidArgument,
 		},
 	} {
 		isExhausted, err := updateNodeRequestNextToken(c.req, c.id)
-		if gotCode := status.Code(err); gotCode != c.wantCode {
-			t.Errorf("updateNodeRequestNextToken(%v, %v) code = %v, want %v (err: %v)", c.req, c.id, gotCode, c.wantCode, err)
+		if err != nil {
+			t.Errorf("Error running updateNodeRequestNextToken(%v, %v)", c.req, c.id)
 		}
 		if isExhausted != c.wantIsExhausted {
 			t.Errorf("updateNodeRequestNextToken(%v, %v) = %t, want %t", c.req, c.id, isExhausted, c.wantIsExhausted)

@@ -46,9 +46,9 @@ func (sds *SQLDataSource) Type() datasource.DataSourceType {
 	return datasource.TypeSQL
 }
 
-// Id returns the logical id of the data source.
+// Id returns the hashed id of the data source.
 func (sds *SQLDataSource) Id() string {
-	return string(sds.Type())
+	return datasource.HashedID(sds.Type(), sds.client.id)
 }
 
 // Node retrieves node data from SQL.

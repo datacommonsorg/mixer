@@ -19,10 +19,12 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	sdmxpb "github.com/datacommonsorg/mixer/internal/proto/sdmx"
 	pbv2 "github.com/datacommonsorg/mixer/internal/proto/v2"
+	"github.com/datacommonsorg/mixer/internal/server/datasource"
 	"github.com/datacommonsorg/mixer/internal/server/pagination"
 	"github.com/datacommonsorg/mixer/internal/server/resource"
 	"github.com/datacommonsorg/mixer/internal/util"
@@ -157,10 +159,10 @@ func TestRemoteClientNodeKeepsCallerPaginationToken(t *testing.T) {
 		t.Fatalf("NewRemoteClient() error = %v", err)
 	}
 
-	// The remote data source keys its pagination info by the logical "remote" ID.
+	// The remote data source keys its pagination info by the hashed remote ID.
 	callerToken, err := util.EncodeProto(&pbv2.Pagination{
 		Info: []*pbv2.Pagination_DataSourceInfo{{
-			Id: "remote",
+			Id: datasource.HashedID(datasource.TypeRemote, ts.URL),
 			DataSourceInfo: &pbv2.Pagination_DataSourceInfo_StringInfo{
 				StringInfo: remoteToken,
 			},
@@ -187,14 +189,14 @@ func TestRemoteClientNodeKeepsCallerPaginationToken(t *testing.T) {
 	}
 }
 
-func TestRemoteClientNodeUsesLogicalPaginationID(t *testing.T) {
+func TestRemoteClientNodeUsesHashedPaginationID(t *testing.T) {
 	tests := []struct {
 		name                string
 		incomingRemoteToken string
 		outgoingRemoteToken string
 	}{
 		{
-			name:                "logical remote id token emits logical remote id",
+			name:                "hashed remote id token emits hashed remote id without leaking url",
 			incomingRemoteToken: "upstream-page-1",
 			outgoingRemoteToken: "upstream-page-2",
 		},
@@ -229,13 +231,17 @@ func TestRemoteClientNodeUsesLogicalPaginationID(t *testing.T) {
 				t.Fatalf("NewRemoteClient() error = %v", err)
 			}
 			ds := NewRemoteDataSource(client)
-			if got := ds.Id(); got != "remote" {
-				t.Errorf("RemoteDataSource.Id() = %q, want %q", got, "remote")
+			wantID := datasource.HashedID(datasource.TypeRemote, ts.URL)
+			if got := ds.Id(); got != wantID {
+				t.Errorf("RemoteDataSource.Id() = %q, want %q", got, wantID)
+			}
+			if strings.Contains(ds.Id(), ts.URL) {
+				t.Errorf("RemoteDataSource.Id() = %q leaked remote URL %q", ds.Id(), ts.URL)
 			}
 
 			callerToken, err := util.EncodeProto(&pbv2.Pagination{
 				Info: []*pbv2.Pagination_DataSourceInfo{{
-					Id: "remote",
+					Id: wantID,
 					DataSourceInfo: &pbv2.Pagination_DataSourceInfo_StringInfo{
 						StringInfo: tc.incomingRemoteToken,
 					},
@@ -267,7 +273,7 @@ func TestRemoteClientNodeUsesLogicalPaginationID(t *testing.T) {
 			}
 			wantPagination := &pbv2.Pagination{
 				Info: []*pbv2.Pagination_DataSourceInfo{{
-					Id: "remote",
+					Id: wantID,
 					DataSourceInfo: &pbv2.Pagination_DataSourceInfo_StringInfo{
 						StringInfo: tc.outgoingRemoteToken,
 					},

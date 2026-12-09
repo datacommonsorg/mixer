@@ -194,7 +194,7 @@ func TestV3NodePagination(t *testing.T) {
 					"StatisticalVariable",
 				},
 				"<-typeOf",
-				"H4sIAAAAAAAA/+Li42IvLkjMy0stkmLm+MIMAAAA//8BAAD//zd4Z9gQAAAA",
+				"H4sIAAAAAAAA/+IK5wooLkjMy0st0i0oys9KTS4p1k9JLEnOz9UtLskvStXPzCsuScxLTi3WT0nWzU7XLUktLgGpSExKLAYLxqcXJRZkxBsZGJnFGxjGG5lLMXN8YQYAAAD//wEAAP//6kY3UVkAAAA=",
 				"pagination_second_page.json",
 			},
 		} {

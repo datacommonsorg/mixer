@@ -38,8 +38,6 @@ import (
 	"github.com/datacommonsorg/mixer/internal/translator/types"
 	"github.com/datacommonsorg/mixer/internal/util"
 
-	"google.golang.org/grpc/codes"
-	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -111,7 +109,7 @@ func nodePropsToNodeResponse(propsBySubjectID map[string][]*Property) *pbv2.Node
 }
 
 // getOffset returns the read offset for a given Spanner data source id, and
-// reports whether the source has already returned all of its rows.
+// reports whether that source has already returned all of its rows.
 //
 // MergeMultiNode drops a source from the merged token once that source stops
 // returning a cursor, so a non-empty nextToken with no entry for dataSourceID
@@ -131,16 +129,17 @@ func getOffset(nextToken, dataSourceID string) (offset int, isExhausted bool, er
 		return 0, false, err
 	}
 
-	dataSourceInfo, found := pagination.FindDataSourceInfo(info, dataSourceID)
-	if !found {
-		return 0, true, nil
+	for _, dataSourceInfo := range info.Info {
+		if dataSourceInfo.GetId() == dataSourceID {
+			spannerInfo, ok := dataSourceInfo.GetDataSourceInfo().(*pbv2.Pagination_DataSourceInfo_SpannerInfo)
+			if !ok {
+				return 0, false, fmt.Errorf("found different data source info for spanner data source id: %s", dataSourceID)
+			}
+			return int(spannerInfo.SpannerInfo.GetOffset()), false, nil
+		}
 	}
 
-	spannerInfo := dataSourceInfo.GetSpannerInfo()
-	if spannerInfo == nil {
-		return 0, false, status.Errorf(codes.InvalidArgument, "invalid pagination token: unexpected data source info for spanner data source id: %s", dataSourceID)
-	}
-	return int(spannerInfo.GetOffset()), false, nil
+	return 0, true, nil
 }
 
 // nextSpannerOffset returns the offset for the next page and whether another

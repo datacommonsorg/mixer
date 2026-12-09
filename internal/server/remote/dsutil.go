@@ -17,11 +17,11 @@
 package remote
 
 import (
+	"fmt"
+
 	pbv2 "github.com/datacommonsorg/mixer/internal/proto/v2"
 	"github.com/datacommonsorg/mixer/internal/server/pagination"
 	"github.com/datacommonsorg/mixer/internal/util"
-	"google.golang.org/grpc/codes"
-	"google.golang.org/grpc/status"
 )
 
 // updateNodeRequestNextToken rewrites req.NextToken to the cursor this remote
@@ -46,18 +46,19 @@ func updateNodeRequestNextToken(req *pbv2.NodeRequest, id string) (isExhausted b
 		return false, err
 	}
 
-	dataSourceInfo, found := pagination.FindDataSourceInfo(info, id)
-	if !found {
-		return true, nil
+	for _, dataSourceInfo := range info.Info {
+		if dataSourceInfo.GetId() == id {
+			stringInfo, ok := dataSourceInfo.GetDataSourceInfo().(*pbv2.Pagination_DataSourceInfo_StringInfo)
+			if !ok {
+				return false, fmt.Errorf("found different data source info for remote data source id: %s", id)
+			}
+
+			req.NextToken = stringInfo.StringInfo
+			return false, nil
+		}
 	}
 
-	stringInfo, ok := dataSourceInfo.GetDataSourceInfo().(*pbv2.Pagination_DataSourceInfo_StringInfo)
-	if !ok {
-		return false, status.Errorf(codes.InvalidArgument, "invalid pagination token: unexpected data source info for remote data source id: %s", id)
-	}
-
-	req.NextToken = stringInfo.StringInfo
-	return false, nil
+	return true, nil
 }
 
 // updateNodeResponseNextToken updates the NodeResponse nextToken from a remote data source.

@@ -77,26 +77,6 @@ func NewDataSources(sources []datasource.DataSource, remoteDataSource datasource
 	return &DataSources{sources, remoteDataSource}
 }
 
-// ValidateUniqueSourceIDs checks that every configured data source has a
-// non-empty, unique logical ID so merged pagination tokens cannot collide.
-func ValidateUniqueSourceIDs(sources []datasource.DataSource) error {
-	seen := make(map[string]struct{}, len(sources))
-	for _, source := range sources {
-		if source == nil {
-			return errors.New("data source must not be nil")
-		}
-		id := source.Id()
-		if id == "" {
-			return fmt.Errorf("data source of type %q has empty ID", source.Type())
-		}
-		if _, exists := seen[id]; exists {
-			return fmt.Errorf("duplicate data source ID %q", id)
-		}
-		seen[id] = struct{}{}
-	}
-	return nil
-}
-
 // GetRemoteDataSource returns the remote data source.
 func (ds *DataSources) GetRemoteDataSource() datasource.DataSource {
 	return ds.remoteDataSource
