@@ -68,7 +68,7 @@ mixer:
   writeUsageLogs: true
 
   # MCP server version configuration
-  mcpDefaultVersion: "v1"
+  mcpDefaultVersion: "v2"
   enableMcpPreview: false
 
   # URL root for the mixer service launched.
