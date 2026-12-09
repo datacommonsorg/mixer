@@ -13,5 +13,6 @@ nl_psc_service_name = "website"
 
 include_proxies = true
 
-cloud_armor_rate_limit_preview = true
+cloud_armor_rate_limit_count = 3000
+cloud_armor_rate_limit_preview = false
 cloud_armor_waf_preview = true

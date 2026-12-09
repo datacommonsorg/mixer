@@ -22,6 +22,8 @@ resource "google_compute_security_policy" "apigee" {
   # does not short-circuit WAF inspection once enforced.
   # sqli-v33-stable and rfi-v33-stable are intentionally omitted due to known
   # false positives on Data Commons DCIDs containing ->/<- and URL parameters.
+  # owasp-crs-v030301-id941130-xss is opted out due to false positives on
+  # legitimate POST /v2/node property expressions during preview soak.
   rule {
     action      = "deny(403)"
     priority    = 1000
@@ -30,7 +32,7 @@ resource "google_compute_security_policy" "apigee" {
 
     match {
       expr {
-        expression = "evaluatePreconfiguredWaf('xss-v33-stable')"
+        expression = "evaluatePreconfiguredWaf('xss-v33-stable', {'opt_out_rule_ids': ['owasp-crs-v030301-id941130-xss']})"
       }
     }
   }
