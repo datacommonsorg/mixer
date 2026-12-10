@@ -19,11 +19,12 @@ mixer:
   project: datcom-mixer
   redis:
     enabled: true
+    authSecretName: "mixer-redis-auth"
     configFile: |
       instances:
         - region: "us-central1"
-          host: "10.139.83.75"
-          port: "6379"
+          host: "10.122.60.139"
+          port: "6378"
   enableOtlp: true
 
 esp:
