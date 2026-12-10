@@ -133,23 +133,7 @@ func TestRemoteClientNodeKeepsCallerPaginationToken(t *testing.T) {
 	const remoteToken = "remote-page-two"
 	var sentNextToken string
 
-	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		body, err := io.ReadAll(r.Body)
-		if err != nil {
-			t.Errorf("reading remote request body: %v", err)
-			return
-		}
-		sentReq := &pbv2.NodeRequest{}
-		if err := protojson.Unmarshal(body, sentReq); err != nil {
-			t.Errorf("unmarshaling remote request: %v", err)
-			return
-		}
-		sentNextToken = sentReq.GetNextToken()
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusOK)
-		_, _ = w.Write([]byte(`{}`))
-	}))
-	defer ts.Close()
+	ts := newNodeTestServer(t, "", &sentNextToken)
 
 	client, err := NewRemoteClient(&resource.Metadata{
 		RemoteMixerDomain: ts.URL,
@@ -205,23 +189,7 @@ func TestRemoteClientNodeUsesHashedPaginationID(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			var sentNextToken string
-			ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				body, err := io.ReadAll(r.Body)
-				if err != nil {
-					t.Errorf("reading remote request body: %v", err)
-					return
-				}
-				sentReq := &pbv2.NodeRequest{}
-				if err := protojson.Unmarshal(body, sentReq); err != nil {
-					t.Errorf("unmarshaling remote request: %v", err)
-					return
-				}
-				sentNextToken = sentReq.GetNextToken()
-				w.Header().Set("Content-Type", "application/json")
-				w.WriteHeader(http.StatusOK)
-				_, _ = w.Write([]byte(`{"nextToken":"` + tc.outgoingRemoteToken + `"}`))
-			}))
-			defer ts.Close()
+			ts := newNodeTestServer(t, tc.outgoingRemoteToken, &sentNextToken)
 
 			client, err := NewRemoteClient(&resource.Metadata{
 				RemoteMixerDomain: ts.URL,
@@ -455,4 +423,32 @@ func TestRemoteClientSampleChildEntities(t *testing.T) {
 			}
 		})
 	}
+}
+
+// newNodeTestServer starts a test HTTP server that captures the incoming
+// NodeRequest nextToken and responds with a NodeResponse carrying responseNextToken.
+func newNodeTestServer(t *testing.T, responseNextToken string, capturedNextToken *string) *httptest.Server {
+	t.Helper()
+	respBytes, err := protojson.Marshal(&pbv2.NodeResponse{NextToken: responseNextToken})
+	if err != nil {
+		t.Fatalf("protojson.Marshal() error = %v", err)
+	}
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, err := io.ReadAll(r.Body)
+		if err != nil {
+			t.Errorf("reading remote request body: %v", err)
+			return
+		}
+		sentReq := &pbv2.NodeRequest{}
+		if err := protojson.Unmarshal(body, sentReq); err != nil {
+			t.Errorf("unmarshaling remote request: %v", err)
+			return
+		}
+		*capturedNextToken = sentReq.GetNextToken()
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write(respBytes)
+	}))
+	t.Cleanup(ts.Close)
+	return ts
 }
