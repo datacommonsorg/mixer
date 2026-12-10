@@ -33,11 +33,12 @@ mixer:
   useSpannerGraph: true
   redis:
     enabled: true
+    authSecretName: "mixer-redis-auth"
     configFile: |
       instances:
         - region: "us-central1"
-          host: "10.60.165.235"
-          port: "6379"
+          host: "10.196.102.219"
+          port: "6378"
   enableOtlp: true
   enableMcpPreview: true
 

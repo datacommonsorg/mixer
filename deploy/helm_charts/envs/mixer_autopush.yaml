@@ -21,11 +21,12 @@ mixer:
   cluster_prefix: mixer
   redis:
     enabled: true
+    authSecretName: "mixer-redis-auth"
     configFile: |
       instances:
         - region: "us-central1"
-          host: "10.244.163.180"
-          port: "6379"
+          host: "10.130.144.188"
+          port: "6378"
   enableOtlp: true
   enableMcpPreview: true
 
