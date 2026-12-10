@@ -649,7 +649,7 @@ func main() {
 			slog.Error("Error serving HTTP profile", "error", http.ListenAndServe(httpProfileFrom, nil))
 		}()
 	}
-	startMCPServer(ctx, agentSvc)
+	startMCPServer(ctx, agentSvc, flags)
 
 	slog.Info("About to listen")
 	// Listen on network
@@ -666,20 +666,16 @@ func main() {
 }
 
 // startMCPServer initializes and launches the Streamable HTTP MCP server on httpPort in a background goroutine.
-func startMCPServer(ctx context.Context, agentBackend mcp.AgentBackend) {
-	mcpServer, err := mcp.NewDcMcpServer(ctx, agentBackend, &mcp.ServerOptions{
-		InstructionsDir: *mcpInstructionsDir,
-		SearchScope:     *mcpSearchScope,
-		DefaultVersion:  *mcpDefaultVersion,
-		EnablePreview:   *enableMcpPreview,
-	})
+func startMCPServer(ctx context.Context, agentBackend mcp.AgentBackend, flags *featureflags.Flags) {
+	opts := mcpServerOptions(*mcpInstructionsDir, *mcpSearchScope, *mcpDefaultVersion, *enableMcpPreview, flags.EnableMcpV2)
+	mcpServer, err := mcp.NewDcMcpServer(ctx, agentBackend, opts)
 	if err != nil {
 		slog.Error("Failed to initialize MCP HTTP server", "error", err)
 		os.Exit(1)
 	}
 
 	go func() {
-		slog.Info("Starting MCP HTTP server", "port", *httpPort, "defaultVersion", *mcpDefaultVersion, "enablePreview", *enableMcpPreview)
+		slog.Info("Starting MCP HTTP server", "port", *httpPort, "defaultVersion", opts.DefaultVersion, "enablePreview", opts.EnablePreview, "enableV2", flags.EnableMcpV2)
 		mux := http.NewServeMux()
 		handler := http.StripPrefix("/mcp", mcpServer)
 		mux.Handle("/mcp", handler)
@@ -697,6 +693,26 @@ func startMCPServer(ctx context.Context, agentBackend mcp.AgentBackend) {
 			slog.Error("Failed to start MCP HTTP server", "error", err)
 		}
 	}()
+}
+
+// mcpServerOptions builds MCP server options, keeping v2 in preview and /mcp on v1 unless enableV2 is set.
+func mcpServerOptions(instructionsDir, searchScope, defaultVersion string, enablePreview, enableV2 bool) *mcp.ServerOptions {
+	versions := mcp.AllVersions()
+	if !enableV2 {
+		defaultVersion = "v1"
+		for i := range versions {
+			if versions[i].ID == "v2" {
+				versions[i].Stage = mcp.StagePreview
+			}
+		}
+	}
+	return &mcp.ServerOptions{
+		InstructionsDir: instructionsDir,
+		SearchScope:     searchScope,
+		DefaultVersion:  defaultVersion,
+		EnablePreview:   enablePreview,
+		Versions:        versions,
+	}
 }
 
 func registerTopicCacheLifecycle(s *server.Server, tcm *topic.TopicCacheManager) {
