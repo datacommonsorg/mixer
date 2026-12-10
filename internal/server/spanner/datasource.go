@@ -119,9 +119,9 @@ func (sds *SpannerDataSource) Type() datasource.DataSourceType {
 	return datasource.TypeSpanner
 }
 
-// Id returns the id of the data source.
+// Id returns the hashed id of the data source.
 func (sds *SpannerDataSource) Id() string {
-	return fmt.Sprintf("%s-%s", string(sds.Type()), sds.client.Id())
+	return datasource.HashedID(sds.Type(), sds.client.Id())
 }
 
 // Node retrieves node data from Spanner.

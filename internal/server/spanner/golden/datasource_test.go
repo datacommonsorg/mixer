@@ -17,6 +17,7 @@ package golden
 import (
 	"context"
 	"errors"
+	"fmt"
 	"path"
 	"runtime"
 	"slices"
@@ -31,6 +32,7 @@ import (
 	pbv2 "github.com/datacommonsorg/mixer/internal/proto/v2"
 	"github.com/datacommonsorg/mixer/internal/server/datasources"
 	"github.com/datacommonsorg/mixer/internal/server/dispatcher"
+	"github.com/datacommonsorg/mixer/internal/server/pagination"
 	"github.com/datacommonsorg/mixer/internal/server/spanner"
 	v2 "github.com/datacommonsorg/mixer/internal/server/v2"
 	"github.com/datacommonsorg/mixer/internal/store/files"
@@ -1371,39 +1373,60 @@ func TestSpannerNode_ExhaustedSourceDoesNotRestart(t *testing.T) {
 func TestSpannerNode_InvalidNextToken(t *testing.T) {
 	ctx := context.Background()
 
-	client := &mockSpannerClient{}
-	ds := spanner.NewSpannerDataSource(client, nil)
-
-	nextToken, err := util.EncodeProto(&pbv2.Pagination{
-		Info: []*pbv2.Pagination_DataSourceInfo{
-			{
-				Id: ds.Id(),
-				DataSourceInfo: &pbv2.Pagination_DataSourceInfo_SpannerInfo{
-					SpannerInfo: &pbv2.SpannerInfo{Offset: -1},
-				},
-			},
+	tests := []struct {
+		name        string
+		offset      int32
+		wantMessage string
+	}{
+		{
+			name:        "negative offset",
+			offset:      -1,
+			wantMessage: "invalid pagination token: spanner offset must be non-negative",
 		},
-	})
-	if err != nil {
-		t.Fatalf("util.EncodeProto() error = %v", err)
+		{
+			name:        "offset exceeds maximum",
+			offset:      pagination.MaxSpannerOffset + 1,
+			wantMessage: fmt.Sprintf("invalid pagination token: spanner offset exceeds maximum of %d", pagination.MaxSpannerOffset),
+		},
 	}
 
-	req := &pbv2.NodeRequest{
-		Nodes:     []string{"geoId/06"},
-		Property:  "->containedInPlace",
-		NextToken: nextToken,
-	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			client := &mockSpannerClient{}
+			ds := spanner.NewSpannerDataSource(client, nil)
 
-	_, err = ds.Node(ctx, req, datasources.DefaultPageSize)
-	st := status.Convert(err)
-	if st.Code() != codes.InvalidArgument {
-		t.Fatalf("Node() code = %v, want %v (err: %v)", st.Code(), codes.InvalidArgument, err)
-	}
-	// The decode error is returned as-is, so the status text is not nested.
-	if want := "invalid pagination token: spanner offset must be non-negative"; st.Message() != want {
-		t.Errorf("Node() message = %q, want %q", st.Message(), want)
-	}
-	if client.getNodeEdgesCalls != 0 {
-		t.Errorf("Node() issued %d edge queries, want 0", client.getNodeEdgesCalls)
+			nextToken, err := util.EncodeProto(&pbv2.Pagination{
+				Info: []*pbv2.Pagination_DataSourceInfo{
+					{
+						Id: ds.Id(),
+						DataSourceInfo: &pbv2.Pagination_DataSourceInfo_SpannerInfo{
+							SpannerInfo: &pbv2.SpannerInfo{Offset: tc.offset},
+						},
+					},
+				},
+			})
+			if err != nil {
+				t.Fatalf("util.EncodeProto() error = %v", err)
+			}
+
+			req := &pbv2.NodeRequest{
+				Nodes:     []string{"geoId/06"},
+				Property:  "->containedInPlace",
+				NextToken: nextToken,
+			}
+
+			_, err = ds.Node(ctx, req, datasources.DefaultPageSize)
+			st := status.Convert(err)
+			if st.Code() != codes.InvalidArgument {
+				t.Fatalf("Node() code = %v, want %v (err: %v)", st.Code(), codes.InvalidArgument, err)
+			}
+			// The decode error is returned as-is, so the status text is not nested.
+			if st.Message() != tc.wantMessage {
+				t.Errorf("Node() message = %q, want %q", st.Message(), tc.wantMessage)
+			}
+			if client.getNodeEdgesCalls != 0 {
+				t.Errorf("Node() issued %d edge queries, want 0", client.getNodeEdgesCalls)
+			}
+		})
 	}
 }

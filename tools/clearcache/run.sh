@@ -51,12 +51,16 @@ fi
 gcloud container clusters get-credentials "$CLUSTER_NAME" \
   ${REGION:+--region="$REGION"} ${ZONE:+--zone="$ZONE"} --project="$PROJECT_ID"
 
-POD_NAME=$(kubectl get pods -n mixer -o=jsonpath='{.items[0].metadata.name}')
-HOST=$(gcloud redis instances describe mixer-cache --region="$REDIS_REGION" --format="get(host)")
+POD_NAME=$(kubectl get pods -n mixer -l app.kubernetes.io/name=mixer \
+  -o jsonpath='{range .items[*]}{.metadata.name}{"\t"}{.metadata.deletionTimestamp}{"\t"}{range .status.conditions[?(@.type=="Ready")]}{.status}{end}{"\n"}{end}' \
+  | awk -F'\t' '$2 == "" && $3 == "True" {print $1; exit}')
+if [ -z "$POD_NAME" ]; then
+  echo "Error: Could not find Ready mixer pod in namespace 'mixer'. Exiting."
+  exit 1
+fi
 
-echo "Clearing Redis cache for $PROJECT_ID/$CLUSTER_NAME/$LOCATION, redis host: $HOST, using pod: $POD_NAME"
+echo "Clearing Redis cache for $PROJECT_ID/$CLUSTER_NAME/$LOCATION using pod: $POD_NAME"
 
-# Execute the clearcache tool, passing the Redis host as an argument.
-kubectl exec -it "$POD_NAME" -n mixer -- /bin/bash -c "
-  /go/bin/tools/clearcache --redis_host=$HOST
-"
+# Execute clearcache inside the mixer container; it resolves host, AUTH, and TLS
+# from the pod's REDIS_INFO, REDIS_PASSWORD, and REDIS_CA_CERT env vars.
+kubectl exec "$POD_NAME" -n mixer -c mixer -- /go/bin/tools/clearcache

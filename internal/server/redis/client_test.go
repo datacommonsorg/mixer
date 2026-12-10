@@ -16,6 +16,13 @@ package redis
 
 import (
 	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/tls"
+	"crypto/x509"
+	"encoding/pem"
+	"math/big"
 	"testing"
 	"time"
 
@@ -187,4 +194,49 @@ instances:
 	assert.Nil(t, client)
 	assert.Error(t, err)
 	assert.Contains(t, err.Error(), "failed to parse REDIS_CA_CERT PEM certificate")
+}
+
+func TestBuildRedisOptions(t *testing.T) {
+	// Generate a valid self-signed PEM certificate for TLS testing.
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	assert.NoError(t, err)
+	tmpl := &x509.Certificate{
+		SerialNumber: big.NewInt(1),
+		NotBefore:    time.Now().Add(-time.Hour),
+		NotAfter:     time.Now().Add(time.Hour),
+		IsCA:         true,
+	}
+	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
+	assert.NoError(t, err)
+	validPEM := string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}))
+
+	t.Run("nil options", func(t *testing.T) {
+		opts, err := BuildRedisOptions("10.0.0.1:6379", nil)
+		assert.NoError(t, err)
+		assert.Equal(t, "10.0.0.1:6379", opts.Addr)
+		assert.Empty(t, opts.Password)
+		assert.Nil(t, opts.TLSConfig)
+	})
+
+	t.Run("password and valid CA cert", func(t *testing.T) {
+		opts, err := BuildRedisOptions("10.0.0.1:6379", &CacheClientOptions{
+			Password: "test-password",
+			CaCert:   validPEM,
+		})
+		assert.NoError(t, err)
+		assert.Equal(t, "10.0.0.1:6379", opts.Addr)
+		assert.Equal(t, "test-password", opts.Password)
+		assert.NotNil(t, opts.TLSConfig)
+		assert.Equal(t, uint16(tls.VersionTLS12), opts.TLSConfig.MinVersion)
+		assert.NotNil(t, opts.TLSConfig.RootCAs)
+	})
+
+	t.Run("invalid CA cert", func(t *testing.T) {
+		opts, err := BuildRedisOptions("10.0.0.1:6379", &CacheClientOptions{
+			CaCert: "not-a-pem",
+		})
+		assert.Nil(t, opts)
+		assert.Error(t, err)
+		assert.Contains(t, err.Error(), "failed to parse REDIS_CA_CERT PEM certificate")
+	})
 }
