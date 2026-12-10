@@ -16,7 +16,7 @@
   </PostFlow>
   <Flows>
     <Flow name="OAuthProtectedResourceMetadata">
-      <Condition>(proxy.pathsuffix MatchesPath "/mcp/.well-known/oauth-protected-resource") and (request.verb = "GET")</Condition>
+      <Condition>((proxy.pathsuffix MatchesPath "/.well-known/oauth-protected-resource/mcp") or (proxy.pathsuffix MatchesPath "/mcp/.well-known/oauth-protected-resource")) and (request.verb = "GET")</Condition>
       <Request />
       <Response>
         <Step>
@@ -35,7 +35,7 @@
     <VirtualHost>default</VirtualHost>
   </HTTPProxyConnection>
   <RouteRule name="oauth-protected-resource-metadata">
-    <Condition>(proxy.pathsuffix MatchesPath "/mcp/.well-known/oauth-protected-resource") and (request.verb = "GET")</Condition>
+    <Condition>((proxy.pathsuffix MatchesPath "/.well-known/oauth-protected-resource/mcp") or (proxy.pathsuffix MatchesPath "/mcp/.well-known/oauth-protected-resource")) and (request.verb = "GET")</Condition>
   </RouteRule>
   <RouteRule name="api">
     <TargetEndpoint>api</TargetEndpoint>
