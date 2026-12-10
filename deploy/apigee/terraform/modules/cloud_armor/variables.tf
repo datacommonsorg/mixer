@@ -25,9 +25,9 @@ variable "description" {
 }
 
 variable "rate_limit_count" {
-  description = "Maximum requests per IP allowed within rate_limit_interval_sec."
+  description = "Maximum requests per IP allowed within rate_limit_interval_sec (DDoS backstop; per-key quotas are enforced in Apigee)."
   type        = number
-  default     = 3000
+  default     = 10000
 }
 
 variable "rate_limit_interval_sec" {
