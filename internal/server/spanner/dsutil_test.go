@@ -17,10 +17,14 @@ package spanner
 import (
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 
+	"github.com/datacommonsorg/mixer/internal/merger"
 	pb "github.com/datacommonsorg/mixer/internal/proto"
 	pbv2 "github.com/datacommonsorg/mixer/internal/proto/v2"
+	"github.com/datacommonsorg/mixer/internal/server/datasource"
+	"github.com/datacommonsorg/mixer/internal/server/pagination"
 	v2 "github.com/datacommonsorg/mixer/internal/server/v2"
 	"github.com/datacommonsorg/mixer/internal/util"
 	"github.com/google/go-cmp/cmp"
@@ -882,6 +886,140 @@ func TestGetOffset(t *testing.T) {
 			}
 			if offset != tc.wantOffset || isExhausted != tc.wantIsExhausted {
 				t.Errorf("getOffset(%q, %q) = (%d, %t), want (%d, %t)", tc.nextToken, dataSourceID, offset, isExhausted, tc.wantOffset, tc.wantIsExhausted)
+			}
+		})
+	}
+}
+
+type idMockSpannerClient struct {
+	SpannerClient
+	id string
+}
+
+func (m *idMockSpannerClient) Id() string { return m.id }
+
+func TestSpannerDataSourceId(t *testing.T) {
+	tests := []struct {
+		name     string
+		clientID string
+		otherID  string
+	}{
+		{
+			name:     "hashes database uri and distinguishes different databases",
+			clientID: "projects/datcom-store/instances/dc-graph-prod/databases/dc_graph",
+			otherID:  "projects/datcom-store/instances/dc-graph-staging/databases/dc_graph",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			ds := NewSpannerDataSource(&idMockSpannerClient{id: tc.clientID}, nil)
+			want := datasource.HashedID(datasource.TypeSpanner, tc.clientID)
+			if got := ds.Id(); got != want {
+				t.Errorf("Id() = %q, want %q", got, want)
+			}
+			if strings.Contains(ds.Id(), "datcom-store") || strings.Contains(ds.Id(), "dc_graph") {
+				t.Errorf("Id() = %q leaked raw database URI", ds.Id())
+			}
+			other := NewSpannerDataSource(&idMockSpannerClient{id: tc.otherID}, nil)
+			if ds.Id() == other.Id() {
+				t.Errorf("distinct database URIs produced identical Id() = %q", ds.Id())
+			}
+		})
+	}
+}
+
+func TestNodeEdgesToNodeResponseMaxSpannerOffsetBoundary(t *testing.T) {
+	const pageSize = 2
+	wantNodeA := &pbv2.LinkedGraph{
+		Arcs: map[string]*pbv2.Nodes{
+			"p": {
+				Nodes: []*pb.EntityInfo{
+					{Value: "v1"},
+					{Value: "v2"},
+				},
+			},
+		},
+	}
+
+	tests := []struct {
+		name          string
+		nodes         []string
+		edges         map[string][]*Edge
+		offset        int
+		wantData      map[string]*pbv2.LinkedGraph
+		wantNextToken bool
+		wantNextOff   int32
+	}{
+		{
+			name:          "next offset equal to MaxSpannerOffset emits valid next token",
+			nodes:         []string{"a"},
+			edges:         map[string][]*Edge{"a": {testEdge("a", "p", "v1"), testEdge("a", "p", "v2"), testEdge("a", "p", "v3")}},
+			offset:        pagination.MaxSpannerOffset - pageSize,
+			wantData:      map[string]*pbv2.LinkedGraph{"a": wantNodeA},
+			wantNextToken: true,
+			wantNextOff:   pagination.MaxSpannerOffset,
+		},
+		{
+			name:     "next offset exceeding MaxSpannerOffset omits next token",
+			nodes:    []string{"a"},
+			edges:    map[string][]*Edge{"a": {testEdge("a", "p", "v1"), testEdge("a", "p", "v2"), testEdge("a", "p", "v3")}},
+			offset:   pagination.MaxSpannerOffset - pageSize + 1,
+			wantData: map[string]*pbv2.LinkedGraph{"a": wantNodeA},
+		},
+		{
+			name:     "offset at MaxSpannerOffset omits next token",
+			nodes:    []string{"a"},
+			edges:    map[string][]*Edge{"a": {testEdge("a", "p", "v1"), testEdge("a", "p", "v2"), testEdge("a", "p", "v3")}},
+			offset:   pagination.MaxSpannerOffset,
+			wantData: map[string]*pbv2.LinkedGraph{"a": wantNodeA},
+		},
+		{
+			name:  "multi-node request with empty trailing node at MaxSpannerOffset boundary does not panic",
+			nodes: []string{"a", "b"},
+			edges: map[string][]*Edge{
+				"a": {testEdge("a", "p", "v1"), testEdge("a", "p", "v2"), testEdge("a", "p", "v3")},
+				"b": {},
+			},
+			offset:   pagination.MaxSpannerOffset,
+			wantData: map[string]*pbv2.LinkedGraph{"a": wantNodeA, "b": {}},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			resp, err := nodeEdgesToNodeResponse(tc.nodes, tc.edges, "spanner", pageSize, tc.offset)
+			if err != nil {
+				t.Fatalf("nodeEdgesToNodeResponse() unexpected error: %v", err)
+			}
+			merged, err := merger.MergeMultiNode([]*pbv2.NodeResponse{resp})
+			if err != nil {
+				t.Fatalf("MergeMultiNode() unexpected error: %v", err)
+			}
+			if diff := cmp.Diff(tc.wantData, merged.GetData(), protocmp.Transform()); diff != "" {
+				t.Errorf("MergeMultiNode() data mismatch (-want +got):\n%s", diff)
+			}
+			if tc.wantNextToken {
+				if merged.GetNextToken() == "" {
+					t.Fatalf("MergeMultiNode() next_token = empty, want token for offset %d", tc.wantNextOff)
+				}
+				decoded, err := pagination.DecodeNextToken(merged.GetNextToken())
+				if err != nil {
+					t.Fatalf("DecodeNextToken() unexpected error: %v", err)
+				}
+				want := &pbv2.Pagination{
+					Info: []*pbv2.Pagination_DataSourceInfo{{
+						Id: "spanner",
+						DataSourceInfo: &pbv2.Pagination_DataSourceInfo_SpannerInfo{
+							SpannerInfo: &pbv2.SpannerInfo{Offset: tc.wantNextOff},
+						},
+					}},
+				}
+				if diff := cmp.Diff(want, decoded, protocmp.Transform()); diff != "" {
+					t.Errorf("decoded next_token mismatch (-want +got):\n%s", diff)
+				}
+			} else if merged.GetNextToken() != "" {
+				t.Errorf("MergeMultiNode() next_token = %q, want empty", merged.GetNextToken())
 			}
 		})
 	}

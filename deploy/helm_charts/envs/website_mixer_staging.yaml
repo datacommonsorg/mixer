@@ -29,11 +29,12 @@ mixer:
   serviceName: website-esp.endpoints.datcom-website-staging.cloud.goog
   redis:
     enabled: true
+    authSecretName: "mixer-redis-auth"
     configFile: |
       instances:
         - region: "us-central1"
-          host: "10.38.211.19"
-          port: "6379"
+          host: "10.67.219.43"
+          port: "6378"
   enableOtlp: true
   enableMcpPreview: true
 
