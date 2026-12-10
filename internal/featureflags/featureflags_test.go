@@ -412,6 +412,17 @@ flags:
 			}),
 			wantErr: false,
 		},
+		{
+			name: "enable MCP v2",
+			fileContent: `
+flags:
+  EnableMcpV2: true
+`,
+			want: expectedFlags(func(f *Flags) {
+				f.EnableMcpV2 = true
+			}),
+			wantErr: false,
+		},
 	}
 
 	for _, tc := range testCases {
