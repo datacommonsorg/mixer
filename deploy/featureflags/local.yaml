@@ -4,4 +4,3 @@ flags:
   UseSpannerKeyValueStore: true
   UseMultiEntitySchema: true
   UseMaterializedLinkedEdge: true
-  EnableMcpV2: true
