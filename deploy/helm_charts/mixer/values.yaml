@@ -54,6 +54,7 @@ mixer:
   resolveEmbeddingsIndexes: "base_uae_mem"
   redis:
     enabled: false
+    authSecretName: ""
   enableOtlp: false
 
   # If bigqueryOnly is True, bigqueryTableRef must be specified.

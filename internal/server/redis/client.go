@@ -57,13 +57,8 @@ type CacheClientOptions struct {
 	CaCert   string
 }
 
-// NewCacheClient creates a new RedisCacheClient from a yaml config string and options.
-func NewCacheClient(redisConfigYaml string, opts *CacheClientOptions) (*RedisCacheClient, error) {
-	redisAddress, err := GetRedisAddress(redisConfigYaml)
-	if err != nil {
-		return nil, fmt.Errorf("failed to get Redis address: %w", err)
-	}
-
+// BuildRedisOptions constructs go-redis client options with optional AUTH and TLS.
+func BuildRedisOptions(redisAddress string, opts *CacheClientOptions) (*redis.Options, error) {
 	options := &redis.Options{
 		Addr: redisAddress,
 		// Use default DB.
@@ -81,6 +76,20 @@ func NewCacheClient(redisConfigYaml string, opts *CacheClientOptions) (*RedisCac
 				MinVersion: tls.VersionTLS12,
 			}
 		}
+	}
+	return options, nil
+}
+
+// NewCacheClient creates a new RedisCacheClient from a yaml config string and options.
+func NewCacheClient(redisConfigYaml string, opts *CacheClientOptions) (*RedisCacheClient, error) {
+	redisAddress, err := GetRedisAddress(redisConfigYaml)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get Redis address: %w", err)
+	}
+
+	options, err := BuildRedisOptions(redisAddress, opts)
+	if err != nil {
+		return nil, err
 	}
 
 	redisClient := redis.NewClient(options)
