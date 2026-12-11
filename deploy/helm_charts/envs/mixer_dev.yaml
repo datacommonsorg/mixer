@@ -37,6 +37,7 @@ ingress:
     {
       kubernetes.io/ingress.global-static-ip-name: mixer-ip,
       ingress.gcp.kubernetes.io/pre-shared-cert: mixer-certificate,
+      kubernetes.io/ingress.allow-http: "false",
     }
 
 esp:
