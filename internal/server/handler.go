@@ -77,11 +77,14 @@ func (s *Server) GetVersion(
 	}
 	var spannerStalenessTimestamp *timestamppb.Timestamp
 	spannerReadMode := pb.SpannerReadMode_SPANNER_READ_MODE_UNSPECIFIED
-	if s.spannerReadStatusProvider != nil {
-		mode, timestamp := s.spannerReadStatusProvider.SpannerReadStatus()
-		spannerReadMode = mode
-		if !timestamp.IsZero() {
+	if s.spannerStalenessTimestampProvider != nil {
+		spannerReadMode = pb.SpannerReadMode_NEAR_LIVE
+		if timestamp, err := s.spannerStalenessTimestampProvider.SpannerStalenessTimestamp(); err == nil {
 			spannerStalenessTimestamp = timestamppb.New(timestamp)
+			spannerReadMode = pb.SpannerReadMode_STALE_TIMESTAMP
+			if s.spannerStalenessTimestampProvider.IsStalenessTimestampExpired(timestamp) {
+				spannerReadMode = pb.SpannerReadMode_EXPIRED_TIMESTAMP_NEAR_LIVE_FALLBACK
+			}
 		}
 	}
 	return &pb.GetVersionResponse{

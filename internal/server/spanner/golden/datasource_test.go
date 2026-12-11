@@ -156,8 +156,8 @@ func (m *mockSpannerClient) Close()     {}
 func (m *mockSpannerClient) SpannerStalenessTimestamp() (time.Time, error) {
 	return time.Time{}, errors.New("Spanner staleness timestamp not available")
 }
-func (m *mockSpannerClient) SpannerReadStatus() (pb.SpannerReadMode, time.Time) {
-	return pb.SpannerReadMode_NEAR_LIVE, time.Time{}
+func (m *mockSpannerClient) IsStalenessTimestampExpired(ts time.Time) bool {
+	return false
 }
 
 func TestSpannerResolve(t *testing.T) {

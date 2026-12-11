@@ -784,18 +784,11 @@ func (sc *spannerDatabaseClient) SpannerStalenessTimestamp() (time.Time, error) 
 	return time.Time{}, fmt.Errorf("error getting staleness timestamp")
 }
 
-// SpannerReadStatus returns the current Spanner read mode and staleness timestamp
-// (zero time when in NEAR_LIVE mode) from a single atomic timestamp load.
-func (sc *spannerDatabaseClient) SpannerReadStatus() (pb.SpannerReadMode, time.Time) {
-	val := sc.timestamp.Load()
-	if val == 0 {
-		return pb.SpannerReadMode_NEAR_LIVE, time.Time{}
-	}
-	ts := time.Unix(0, val).UTC()
-	if sc.expiredTimestamp.Load() == val {
-		return pb.SpannerReadMode_EXPIRED_TIMESTAMP_NEAR_LIVE_FALLBACK, ts
-	}
-	return pb.SpannerReadMode_STALE_TIMESTAMP, ts
+// IsStalenessTimestampExpired reports whether Spanner rejected ts as older than
+// its version retention period.
+func (sc *spannerDatabaseClient) IsStalenessTimestampExpired(ts time.Time) bool {
+	nanos := ts.UnixNano()
+	return nanos != 0 && sc.expiredTimestamp.Load() == nanos
 }
 
 // shouldLogSQL checks whether to log the full interpolated SQL query based on request header.
