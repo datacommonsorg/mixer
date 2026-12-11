@@ -57,7 +57,7 @@ spec:
   timeoutSec: 300
   connectionDraining:
     drainingTimeoutSec: 300
-  {{- if .Values.ingress.securityPolicy }}
+  {{- if and .Values.ingress .Values.ingress.securityPolicy }}
   securityPolicy:
-    name: {{ .Values.ingress.securityPolicy }}
+    name: {{ .Values.ingress.securityPolicy | quote }}
   {{- end }}
