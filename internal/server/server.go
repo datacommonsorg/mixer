@@ -52,16 +52,16 @@ import (
 
 // Server holds resources for a mixer server
 type Server struct {
-	store                             *store.Store
-	metadata                          *resource.Metadata
-	cachedata                         atomic.Pointer[cache.Cache]
-	spannerStalenessTimestampProvider SpannerStalenessTimestampProvider
-	mapsClient                        maps.MapsClient
-	httpClient                        *http.Client
-	dispatcher                        *dispatcher.Dispatcher
-	flags                             *featureflags.Flags
-	writeUsageLogs                    bool
-	embeddingsServiceClient           *resolve.EmbeddingsServiceClient
+	store                     *store.Store
+	metadata                  *resource.Metadata
+	cachedata                 atomic.Pointer[cache.Cache]
+	spannerReadStatusProvider SpannerReadStatusProvider
+	mapsClient                maps.MapsClient
+	httpClient                *http.Client
+	dispatcher                *dispatcher.Dispatcher
+	flags                     *featureflags.Flags
+	writeUsageLogs            bool
+	embeddingsServiceClient   *resolve.EmbeddingsServiceClient
 	// Whether to use dispatcher flow with Spanner as a default datasource.
 	useSpannerGraph bool
 	topicExpander   resolve.TopicExpander
@@ -77,8 +77,8 @@ type Server struct {
 	periodicOnce   sync.Once
 }
 
-// SpannerStalenessTimestampProvider provides the Spanner read mode and staleness timestamp.
-type SpannerStalenessTimestampProvider interface {
+// SpannerReadStatusProvider provides the Spanner read mode and staleness timestamp.
+type SpannerReadStatusProvider interface {
 	SpannerReadStatus() (pb.SpannerReadMode, time.Time)
 }
 
@@ -293,13 +293,13 @@ func (s *Server) ClosePeriodicRefresher() {
 }
 
 type MixerServerOptions struct {
-	CacheData                         *cache.Cache
-	SpannerStalenessTimestampProvider SpannerStalenessTimestampProvider
-	MapsClient                        maps.MapsClient
-	WriteUsageLogs                    bool
-	EmbeddingsServiceClient           *resolve.EmbeddingsServiceClient
-	UseSpannerGraph                   bool
-	TopicExpander                     resolve.TopicExpander
+	CacheData                 *cache.Cache
+	SpannerReadStatusProvider SpannerReadStatusProvider
+	MapsClient                maps.MapsClient
+	WriteUsageLogs            bool
+	EmbeddingsServiceClient   *resolve.EmbeddingsServiceClient
+	UseSpannerGraph           bool
+	TopicExpander             resolve.TopicExpander
 }
 
 // NewMixerServer creates a new mixer server instance.
@@ -320,7 +320,7 @@ func NewMixerServer(
 	}
 	if opts != nil {
 		s.mapsClient = opts.MapsClient
-		s.spannerStalenessTimestampProvider = opts.SpannerStalenessTimestampProvider
+		s.spannerReadStatusProvider = opts.SpannerReadStatusProvider
 		s.writeUsageLogs = opts.WriteUsageLogs
 		s.embeddingsServiceClient = opts.EmbeddingsServiceClient
 		s.useSpannerGraph = opts.UseSpannerGraph

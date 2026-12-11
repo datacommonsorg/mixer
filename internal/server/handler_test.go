@@ -98,7 +98,7 @@ func TestGetVersionSpannerStalenessTimestamp(t *testing.T) {
 func TestGetVersionOmitsUnavailableSpannerStalenessTimestamp(t *testing.T) {
 	for _, tc := range []struct {
 		name         string
-		provider     SpannerStalenessTimestampProvider
+		provider     SpannerReadStatusProvider
 		wantMode     pb.SpannerReadMode
 		wantModeJSON string
 	}{
@@ -140,14 +140,14 @@ func TestGetVersionOmitsUnavailableSpannerStalenessTimestamp(t *testing.T) {
 	}
 }
 
-func newVersionTestServer(provider SpannerStalenessTimestampProvider) *Server {
+func newVersionTestServer(provider SpannerReadStatusProvider) *Server {
 	sources := datasources.NewDataSources(nil, nil)
 	return &Server{
-		store:                             &store.Store{},
-		metadata:                          &resource.Metadata{},
-		dispatcher:                        dispatcher.NewDispatcher(nil, sources),
-		flags:                             nil,
-		spannerStalenessTimestampProvider: provider,
+		store:                     &store.Store{},
+		metadata:                  &resource.Metadata{},
+		dispatcher:                dispatcher.NewDispatcher(nil, sources),
+		flags:                     nil,
+		spannerReadStatusProvider: provider,
 	}
 }
 

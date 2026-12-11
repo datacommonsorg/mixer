@@ -280,7 +280,7 @@ func newClient(
 	cachedata *cache.Cache,
 	mapsClient maps.MapsClient,
 	dispatcher *dispatcher.Dispatcher,
-	spannerStalenessTimestampProvider server.SpannerStalenessTimestampProvider,
+	spannerReadStatusProvider server.SpannerReadStatusProvider,
 	cleanup func(),
 ) (pbs.MixerClient, func(), error) {
 	flags, err := featureflags.NewFlags("")
@@ -296,11 +296,11 @@ func newClient(
 		dispatcher,
 		flags,
 		&server.MixerServerOptions{
-			CacheData:                         cachedata,
-			SpannerStalenessTimestampProvider: spannerStalenessTimestampProvider,
-			MapsClient:                        mapsClient,
-			EmbeddingsServiceClient:           embeddingsServiceClient,
-			TopicExpander:                     nil, // Not testing topics in standard integration tests
+			CacheData:                 cachedata,
+			SpannerReadStatusProvider: spannerReadStatusProvider,
+			MapsClient:                mapsClient,
+			EmbeddingsServiceClient:   embeddingsServiceClient,
+			TopicExpander:             nil, // Not testing topics in standard integration tests
 		},
 	)
 	srv := grpc.NewServer()

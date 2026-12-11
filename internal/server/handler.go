@@ -77,8 +77,8 @@ func (s *Server) GetVersion(
 	}
 	var spannerStalenessTimestamp *timestamppb.Timestamp
 	spannerReadMode := pb.SpannerReadMode_SPANNER_READ_MODE_UNSPECIFIED
-	if s.spannerStalenessTimestampProvider != nil {
-		mode, timestamp := s.spannerStalenessTimestampProvider.SpannerReadStatus()
+	if s.spannerReadStatusProvider != nil {
+		mode, timestamp := s.spannerReadStatusProvider.SpannerReadStatus()
 		spannerReadMode = mode
 		if !timestamp.IsZero() {
 			spannerStalenessTimestamp = timestamppb.New(timestamp)
