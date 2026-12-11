@@ -691,10 +691,8 @@ func (sds *SpannerDataSource) vectorSearchResolution(
 			candidates := make([]*pbv2.ResolveResponse_Entity_Candidate, 0, searchConfig.Limit)
 			seen := make(map[string]bool, len(searchResults))
 			var svDcids []string
-			droppedByType := 0
 			for _, res := range searchResults {
 				if !matchesSearchConfigTypes(res.Types, searchConfig) {
-					droppedByType++
 					continue
 				}
 				if seen[res.SubjectID] {
@@ -728,15 +726,6 @@ func (sds *SpannerDataSource) vectorSearchResolution(
 				if searchConfig.Limit > 0 && len(candidates) >= searchConfig.Limit {
 					break
 				}
-			}
-			if droppedByType > 0 {
-				slog.Warn(
-					"Dropped vector search results not matching search config types.",
-					"resolver", req.Request.GetResolver(),
-					"embeddingLabel", searchConfig.EmbeddingLabel,
-					"dropped", droppedByType,
-					"total", len(searchResults),
-				)
 			}
 			sds.populateStatVarInfo(errCtx, candidates, svDcids)
 			entity.Candidates = candidates
