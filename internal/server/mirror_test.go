@@ -595,6 +595,71 @@ func TestMaybeMirrorV3_ObservationIgnoresFacetIdsAndMapOrder(t *testing.T) {
 	}
 }
 
+func TestMaybeMirrorV3_ObservationIgnoresRawValue(t *testing.T) {
+	ctx := context.Background()
+	s := &Server{
+		flags: &featureflags.Flags{
+			V3MirrorFraction: 1.0,
+		},
+	}
+
+	facet := &pb.Facet{ImportName: "test-import"}
+	v2Req := &pbv2.ObservationRequest{}
+	v2Resp := &pbv2.ObservationResponse{
+		ByVariable: map[string]*pbv2.VariableObservation{
+			"Count_Person": {
+				ByEntity: map[string]*pbv2.EntityObservation{
+					"country/USA": {
+						OrderedFacets: []*pbv2.FacetObservation{
+							{
+								FacetId: "v2_facet",
+								Observations: []*pb.PointStat{
+									{Date: "2020", Value: proto.Float64(1.5)},
+								},
+							},
+						},
+					},
+				},
+			},
+		},
+		Facets: map[string]*pb.Facet{"v2_facet": facet},
+	}
+	v3Resp := &pbv2.ObservationResponse{
+		ByVariable: map[string]*pbv2.VariableObservation{
+			"Count_Person": {
+				ByEntity: map[string]*pbv2.EntityObservation{
+					"country/USA": {
+						OrderedFacets: []*pbv2.FacetObservation{
+							{
+								FacetId: "v3_facet",
+								Observations: []*pb.PointStat{
+									{Date: "2020", Value: proto.Float64(1.5), RawValue: proto.String("1.50")},
+								},
+							},
+						},
+					},
+				},
+			},
+		},
+		Facets: map[string]*pb.Facet{"v3_facet": facet},
+	}
+
+	v3Call := func(ctx context.Context, req proto.Message) (proto.Message, error) {
+		return v3Resp, nil
+	}
+
+	buf, cleanup := setUpSlogCapture()
+	defer cleanup()
+
+	var mirrorWg sync.WaitGroup
+	s.maybeMirrorV3(ctx, v2Req, v2Resp, 0, v3Call, GetV2ObservationCmpOpts(), &mirrorWg)
+	mirrorWg.Wait()
+
+	if logOutput := buf.String(); logOutput != "" {
+		t.Errorf("log output should be empty when responses only differ by PointStat.raw_value, but got %q", logOutput)
+	}
+}
+
 func TestMaybeMirrorV3_SlowQueryLogging(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
@@ -711,4 +776,3 @@ func TestMirrorV3_NilInput(t *testing.T) {
 		t.Errorf("Expected v3Call to not be executed when request or response is nil, got %d", callCount)
 	}
 }
-
