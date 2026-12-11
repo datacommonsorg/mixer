@@ -59,7 +59,7 @@ type SpannerClient interface {
 	GetSdmxObservations(ctx context.Context, req *sdmxpb.SdmxDataQuery) (*sdmxpb.SdmxDataResult, error)
 	GetSdmxAvailability(ctx context.Context, req *sdmxpb.SdmxAvailabilityQuery) (*sdmxpb.SdmxAvailabilityResult, error)
 	SpannerStalenessTimestamp() (time.Time, error)
-	IsStalenessTimestampExpired() bool
+	SpannerReadStatus() (pb.SpannerReadMode, time.Time)
 	Id() string
 	Start()
 	Close()

@@ -37,6 +37,7 @@ import (
 	"github.com/datacommonsorg/mixer/internal/maps"
 	"github.com/datacommonsorg/mixer/internal/metrics"
 	"github.com/datacommonsorg/mixer/internal/parser/mcf"
+	pb "github.com/datacommonsorg/mixer/internal/proto"
 	dcpubsub "github.com/datacommonsorg/mixer/internal/pubsub"
 	"github.com/datacommonsorg/mixer/internal/server/cache"
 	"github.com/datacommonsorg/mixer/internal/server/dispatcher"
@@ -76,10 +77,9 @@ type Server struct {
 	periodicOnce   sync.Once
 }
 
-// SpannerStalenessTimestampProvider provides the timestamp used for stale Spanner reads.
+// SpannerStalenessTimestampProvider provides the Spanner read mode and staleness timestamp.
 type SpannerStalenessTimestampProvider interface {
-	SpannerStalenessTimestamp() (time.Time, error)
-	IsStalenessTimestampExpired() bool
+	SpannerReadStatus() (pb.SpannerReadMode, time.Time)
 }
 
 func (s *Server) updateBranchTable(ctx context.Context, branchTableName string) error {

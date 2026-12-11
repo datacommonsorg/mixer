@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"cloud.google.com/go/spanner"
+	pb "github.com/datacommonsorg/mixer/internal/proto"
 )
 
 type MockTicker struct {
@@ -185,35 +186,35 @@ func TestTimestampResetOnNull(t *testing.T) {
 	}
 }
 
-// Test: Staleness timestamp expiration tracking and automatic reset.
+// Test: SpannerReadStatus transitions across NEAR_LIVE, STALE_TIMESTAMP, and EXPIRED_TIMESTAMP_NEAR_LIVE_FALLBACK.
 // Situation: Client transitions from zero, to an active timestamp, to expired, then to a newer timestamp and finally back to zero.
-// Expectation: IsStalenessTimestampExpired returns true only while sc.timestamp matches the recorded expiredTimestamp.
-func TestIsStalenessTimestampExpired(t *testing.T) {
+// Expectation: SpannerReadStatus returns the matching mode and timestamp at each step and automatically clears expired state when sc.timestamp changes.
+func TestSpannerReadStatus(t *testing.T) {
 	sc := &spannerDatabaseClient{}
 	t1 := time.Date(2026, time.December, 8, 17, 24, 4, 0, time.UTC)
 	t2 := time.Date(2026, time.December, 11, 18, 0, 0, 0, time.UTC)
 
-	if sc.IsStalenessTimestampExpired() {
-		t.Fatalf("IsStalenessTimestampExpired() = true for zero timestamp, want false")
+	if mode, ts := sc.SpannerReadStatus(); mode != pb.SpannerReadMode_NEAR_LIVE || !ts.IsZero() {
+		t.Fatalf("SpannerReadStatus() = (%v, %v) for zero timestamp, want (NEAR_LIVE, zero)", mode, ts)
 	}
 
 	sc.timestamp.Store(t1.UnixNano())
-	if sc.IsStalenessTimestampExpired() {
-		t.Fatalf("IsStalenessTimestampExpired() = true before expiration recorded, want false")
+	if mode, ts := sc.SpannerReadStatus(); mode != pb.SpannerReadMode_STALE_TIMESTAMP || !ts.Equal(t1) {
+		t.Fatalf("SpannerReadStatus() = (%v, %v) for active timestamp, want (STALE_TIMESTAMP, %v)", mode, ts, t1)
 	}
 
 	sc.expiredTimestamp.Store(t1.UnixNano())
-	if !sc.IsStalenessTimestampExpired() {
-		t.Fatalf("IsStalenessTimestampExpired() = false for expired timestamp, want true")
+	if mode, ts := sc.SpannerReadStatus(); mode != pb.SpannerReadMode_EXPIRED_TIMESTAMP_NEAR_LIVE_FALLBACK || !ts.Equal(t1) {
+		t.Fatalf("SpannerReadStatus() = (%v, %v) for expired timestamp, want (EXPIRED_TIMESTAMP_NEAR_LIVE_FALLBACK, %v)", mode, ts, t1)
 	}
 
 	sc.timestamp.Store(t2.UnixNano())
-	if sc.IsStalenessTimestampExpired() {
-		t.Fatalf("IsStalenessTimestampExpired() = true after timestamp advanced, want false")
+	if mode, ts := sc.SpannerReadStatus(); mode != pb.SpannerReadMode_STALE_TIMESTAMP || !ts.Equal(t2) {
+		t.Fatalf("SpannerReadStatus() = (%v, %v) after timestamp advanced, want (STALE_TIMESTAMP, %v)", mode, ts, t2)
 	}
 
 	sc.timestamp.Store(0)
-	if sc.IsStalenessTimestampExpired() {
-		t.Fatalf("IsStalenessTimestampExpired() = true after timestamp cleared to zero, want false")
+	if mode, ts := sc.SpannerReadStatus(); mode != pb.SpannerReadMode_NEAR_LIVE || !ts.IsZero() {
+		t.Fatalf("SpannerReadStatus() = (%v, %v) after timestamp cleared to zero, want (NEAR_LIVE, zero)", mode, ts)
 	}
 }

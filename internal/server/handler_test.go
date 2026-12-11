@@ -16,7 +16,6 @@ package server
 
 import (
 	"context"
-	"errors"
 	"net/http"
 	"strings"
 	"testing"
@@ -34,46 +33,38 @@ import (
 )
 
 type versionTimestampProvider struct {
+	mode      pb.SpannerReadMode
 	timestamp time.Time
-	err       error
-	expired   bool
 }
 
-func (p *versionTimestampProvider) SpannerStalenessTimestamp() (time.Time, error) {
-	return p.timestamp, p.err
-}
-
-func (p *versionTimestampProvider) IsStalenessTimestampExpired() bool {
-	return p.expired
+func (p *versionTimestampProvider) SpannerReadStatus() (pb.SpannerReadMode, time.Time) {
+	return p.mode, p.timestamp
 }
 
 // Test: GetVersion reports STALE_TIMESTAMP and EXPIRED_TIMESTAMP_NEAR_LIVE_FALLBACK with timestamp.
-// Situation: Provider returns a valid staleness timestamp with expired=false and expired=true.
+// Situation: Provider returns a staleness timestamp in STALE_TIMESTAMP and EXPIRED_TIMESTAMP_NEAR_LIVE_FALLBACK modes.
 // Expectation: GetVersion populates spanner_staleness_timestamp and sets the matching spanner_read_mode.
 func TestGetVersionSpannerStalenessTimestamp(t *testing.T) {
 	want := time.Date(2026, time.July, 29, 10, 21, 34, 123456000, time.UTC)
 
 	for _, tc := range []struct {
 		name         string
-		expired      bool
-		wantMode     pb.SpannerReadMode
+		mode         pb.SpannerReadMode
 		wantModeJSON string
 	}{
 		{
 			name:         "active stale timestamp",
-			expired:      false,
-			wantMode:     pb.SpannerReadMode_STALE_TIMESTAMP,
+			mode:         pb.SpannerReadMode_STALE_TIMESTAMP,
 			wantModeJSON: `"spannerReadMode":"STALE_TIMESTAMP"`,
 		},
 		{
 			name:         "expired stale timestamp fallback",
-			expired:      true,
-			wantMode:     pb.SpannerReadMode_EXPIRED_TIMESTAMP_NEAR_LIVE_FALLBACK,
+			mode:         pb.SpannerReadMode_EXPIRED_TIMESTAMP_NEAR_LIVE_FALLBACK,
 			wantModeJSON: `"spannerReadMode":"EXPIRED_TIMESTAMP_NEAR_LIVE_FALLBACK"`,
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			server := newVersionTestServer(&versionTimestampProvider{timestamp: want, expired: tc.expired})
+			server := newVersionTestServer(&versionTimestampProvider{mode: tc.mode, timestamp: want})
 
 			got, err := server.GetVersion(context.Background(), &pb.GetVersionRequest{})
 			if err != nil {
@@ -82,8 +73,8 @@ func TestGetVersionSpannerStalenessTimestamp(t *testing.T) {
 			if got.GetSpannerStalenessTimestamp() == nil || !got.GetSpannerStalenessTimestamp().AsTime().Equal(want) {
 				t.Fatalf("GetVersion().spanner_staleness_timestamp = %v, want %v", got.GetSpannerStalenessTimestamp(), want)
 			}
-			if got.GetSpannerReadMode() != tc.wantMode {
-				t.Fatalf("GetVersion().spanner_read_mode = %v, want %v", got.GetSpannerReadMode(), tc.wantMode)
+			if got.GetSpannerReadMode() != tc.mode {
+				t.Fatalf("GetVersion().spanner_read_mode = %v, want %v", got.GetSpannerReadMode(), tc.mode)
 			}
 
 			jsonResponse, err := protojson.Marshal(got)
@@ -101,9 +92,9 @@ func TestGetVersionSpannerStalenessTimestamp(t *testing.T) {
 	}
 }
 
-// Test: GetVersion handles missing provider and unavailable staleness timestamp.
-// Situation: Spanner provider is nil or returns an error.
-// Expectation: Timestamp is omitted in both cases; read mode is UNSPECIFIED when provider is nil and NEAR_LIVE when provider returns an error.
+// Test: GetVersion handles missing provider and NEAR_LIVE status.
+// Situation: Spanner provider is nil or returns NEAR_LIVE with zero timestamp.
+// Expectation: Timestamp is omitted in both cases; read mode is UNSPECIFIED when provider is nil and NEAR_LIVE when provider reports NEAR_LIVE.
 func TestGetVersionOmitsUnavailableSpannerStalenessTimestamp(t *testing.T) {
 	for _, tc := range []struct {
 		name         string
@@ -116,8 +107,8 @@ func TestGetVersionOmitsUnavailableSpannerStalenessTimestamp(t *testing.T) {
 			wantMode: pb.SpannerReadMode_SPANNER_READ_MODE_UNSPECIFIED,
 		},
 		{
-			name:         "timestamp error",
-			provider:     &versionTimestampProvider{err: errors.New("timestamp unavailable")},
+			name:         "near live without pinned timestamp",
+			provider:     &versionTimestampProvider{mode: pb.SpannerReadMode_NEAR_LIVE},
 			wantMode:     pb.SpannerReadMode_NEAR_LIVE,
 			wantModeJSON: `"spannerReadMode":"NEAR_LIVE"`,
 		},
