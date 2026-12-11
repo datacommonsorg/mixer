@@ -184,3 +184,27 @@ func TestTimestampResetOnNull(t *testing.T) {
 		t.Fatalf("Expected error when staleness timestamp is zero, but got nil")
 	}
 }
+
+// Test: Expired staleness timestamp detection.
+// Situation: No expiration is recorded at first, then Spanner rejects t1 and a newer t2 is checked.
+// Expectation: IsStalenessTimestampExpired returns true only for the exact timestamp Spanner rejected, and never matches the unset value before any expiration is recorded.
+func TestIsStalenessTimestampExpired(t *testing.T) {
+	sc := &spannerDatabaseClient{}
+	t1 := time.Date(2026, time.December, 8, 17, 24, 4, 0, time.UTC)
+	t2 := time.Date(2026, time.December, 11, 18, 0, 0, 0, time.UTC)
+
+	if sc.IsStalenessTimestampExpired(t1) {
+		t.Fatalf("IsStalenessTimestampExpired(t1) = true before any expiration was recorded, want false")
+	}
+	if sc.IsStalenessTimestampExpired(time.Unix(0, 0)) {
+		t.Fatalf("IsStalenessTimestampExpired(epoch) = true before any expiration was recorded, want false")
+	}
+
+	sc.expiredTimestamp.Store(t1.UnixNano())
+	if !sc.IsStalenessTimestampExpired(t1) {
+		t.Fatalf("IsStalenessTimestampExpired(t1) = false after t1 was recorded as expired, want true")
+	}
+	if sc.IsStalenessTimestampExpired(t2) {
+		t.Fatalf("IsStalenessTimestampExpired(t2) = true for a newer timestamp, want false")
+	}
+}

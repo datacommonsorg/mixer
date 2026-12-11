@@ -79,6 +79,7 @@ type Server struct {
 // SpannerStalenessTimestampProvider provides the timestamp used for stale Spanner reads.
 type SpannerStalenessTimestampProvider interface {
 	SpannerStalenessTimestamp() (time.Time, error)
+	IsStalenessTimestampExpired(ts time.Time) bool
 }
 
 func (s *Server) updateBranchTable(ctx context.Context, branchTableName string) error {
