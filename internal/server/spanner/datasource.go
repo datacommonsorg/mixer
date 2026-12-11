@@ -579,14 +579,12 @@ func loadSpannerSearchConfig(path string) (*SpannerSearchConfig, error) {
 	return cfg, nil
 }
 
-// validateAndNormalizeVectorSearchTypes validates and returns the typeOfs filter for vector search.
-// Returns normalized types and a boolean indicating whether resolution should continue.
+// validateAndNormalizeVectorSearchTypes validates requested typeOfs against searchConfig
+// and returns the SQL node_types filter to apply. When no narrowing typeOf filter is needed
+// (empty typeOfs or typeOfs covering all configured IncludedTypes), it returns nil so
+// VectorSearchQuery can use the untyped NodeEmbeddingIndex ANN path.
 func validateAndNormalizeVectorSearchTypes(searchConfig SearchConfig, typeOfs []string) ([]string, bool) {
 	if len(searchConfig.IncludedTypes) > 0 {
-		if len(typeOfs) == 0 {
-			// Use the included types from the search config if no typeOfs are provided.
-			return searchConfig.IncludedTypes, true
-		}
 		for _, t := range typeOfs {
 			if !slices.Contains(searchConfig.IncludedTypes, t) {
 				slog.Warn("Embeddings resolution requested for unsupported type.", "type", t, "includedTypes", searchConfig.IncludedTypes)
@@ -602,7 +600,23 @@ func validateAndNormalizeVectorSearchTypes(searchConfig SearchConfig, typeOfs []
 			}
 		}
 	}
+	if len(typeOfs) == 0 {
+		return nil, true
+	}
+	if len(searchConfig.IncludedTypes) > 0 && coversAllTypes(typeOfs, searchConfig.IncludedTypes) {
+		return nil, true
+	}
 	return typeOfs, true
+}
+
+// coversAllTypes reports whether every type in allowed appears in requested.
+func coversAllTypes(requested, allowed []string) bool {
+	for _, t := range allowed {
+		if !slices.Contains(requested, t) {
+			return false
+		}
+	}
+	return true
 }
 
 // vectorSearchResolution resolves nodes using Spanner vector search.
@@ -643,7 +657,7 @@ func (sds *SpannerDataSource) vectorSearchResolution(
 				Node: node,
 			}
 
-			// 1. Get term embedding
+			// Get term embedding.
 			embeddings, err := sds.embedder.Embed(errCtx, searchConfig.EmbeddingModelEndpoint, string(searchConfig.QueryTaskType), node)
 			if err != nil {
 				return err
@@ -653,7 +667,7 @@ func (sds *SpannerDataSource) vectorSearchResolution(
 				return nil
 			}
 
-			// 2. Vector search (fetch 2x limit to ensure unique candidates count reaches limit after deduplication)
+			// Vector search (fetch 2x limit to ensure unique candidates count reaches limit after deduplication).
 			fetchLimit := searchConfig.Limit * 2
 			if fetchLimit <= 0 {
 				fetchLimit = searchConfig.Limit
@@ -673,11 +687,16 @@ func (sds *SpannerDataSource) vectorSearchResolution(
 				return status.Errorf(codes.Internal, "failed to perform vector search for %s: %v", node, err)
 			}
 
-			// 3. Build candidates with deduplication by SubjectID (highest score first)
+			// Build candidates with deduplication by SubjectID (highest score first).
 			candidates := make([]*pbv2.ResolveResponse_Entity_Candidate, 0, searchConfig.Limit)
 			seen := make(map[string]bool, len(searchResults))
 			var svDcids []string
+			droppedByType := 0
 			for _, res := range searchResults {
+				if !matchesSearchConfigTypes(res.Types, searchConfig) {
+					droppedByType++
+					continue
+				}
 				if seen[res.SubjectID] {
 					continue
 				}
@@ -710,6 +729,15 @@ func (sds *SpannerDataSource) vectorSearchResolution(
 					break
 				}
 			}
+			if droppedByType > 0 {
+				slog.Warn(
+					"Dropped vector search results not matching search config types.",
+					"resolver", req.Request.GetResolver(),
+					"embeddingLabel", searchConfig.EmbeddingLabel,
+					"dropped", droppedByType,
+					"total", len(searchResults),
+				)
+			}
 			sds.populateStatVarInfo(errCtx, candidates, svDcids)
 			entity.Candidates = candidates
 			resolveResponse.Entities[i] = entity
@@ -722,6 +750,30 @@ func (sds *SpannerDataSource) vectorSearchResolution(
 	}
 
 	return resolveResponse, nil
+}
+
+// matchesSearchConfigTypes reports whether nodeTypes is permitted by searchConfig:
+// when IncludedTypes is non-empty, at least one type must match; when ExcludedTypes
+// is non-empty, no type may match.
+func matchesSearchConfigTypes(nodeTypes []string, searchConfig SearchConfig) bool {
+	if len(searchConfig.IncludedTypes) > 0 {
+		matched := false
+		for _, t := range nodeTypes {
+			if slices.Contains(searchConfig.IncludedTypes, t) {
+				matched = true
+				break
+			}
+		}
+		if !matched {
+			return false
+		}
+	}
+	for _, t := range nodeTypes {
+		if slices.Contains(searchConfig.ExcludedTypes, t) {
+			return false
+		}
+	}
+	return true
 }
 
 // populateStatVarInfo sets the name and observation properties of statistical variable candidates from
