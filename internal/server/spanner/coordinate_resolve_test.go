@@ -143,6 +143,9 @@ func (m *coordinateMockSpannerClient) Close()     {}
 func (m *coordinateMockSpannerClient) SpannerStalenessTimestamp() (time.Time, error) {
 	return time.Time{}, fmt.Errorf("Spanner staleness timestamp not available")
 }
+func (m *coordinateMockSpannerClient) IsStalenessTimestampExpired() bool {
+	return false
+}
 
 func TestResolveCoordinate(t *testing.T) {
 	t.Parallel()

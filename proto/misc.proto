@@ -59,6 +59,17 @@ message SearchEntityResult {
 // Empty request to get version information.
 message GetVersionRequest {}
 
+// Spanner read mode used by Mixer queries.
+enum SpannerReadMode {
+  SPANNER_READ_MODE_UNSPECIFIED = 0;
+  // Reading near-live data using the rolling staleness window defined by defaultStalenessDuration.
+  NEAR_LIVE = 1;
+  // Reading at a fixed stale timestamp pinned in spanner_staleness_timestamp.
+  STALE_TIMESTAMP = 2;
+  // Pinned timestamp exceeded Spanner version retention; falling back to defaultStalenessDuration.
+  EXPIRED_TIMESTAMP_NEAR_LIVE_FALLBACK = 3;
+}
+
 // Get version response.
 message GetVersionResponse {
   // Bigtable table names
@@ -75,4 +86,6 @@ message GetVersionResponse {
   repeated string data_source_ids = 6;
   // Spanner staleness timestamp
   google.protobuf.Timestamp spanner_staleness_timestamp = 7;
+  // Spanner read mode
+  SpannerReadMode spanner_read_mode = 8;
 }

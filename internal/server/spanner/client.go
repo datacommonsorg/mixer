@@ -59,6 +59,7 @@ type SpannerClient interface {
 	GetSdmxObservations(ctx context.Context, req *sdmxpb.SdmxDataQuery) (*sdmxpb.SdmxDataResult, error)
 	GetSdmxAvailability(ctx context.Context, req *sdmxpb.SdmxAvailabilityQuery) (*sdmxpb.SdmxAvailabilityResult, error)
 	SpannerStalenessTimestamp() (time.Time, error)
+	IsStalenessTimestampExpired() bool
 	Id() string
 	Start()
 	Close()
@@ -71,15 +72,16 @@ const (
 
 // spannerDatabaseClient encapsulates the Spanner client that directly interacts with the Spanner database.
 type spannerDatabaseClient struct {
-	client       *spanner.Client
-	queryConfig  QueryConfig
-	queryBuilder *observationQueryBuilder
-	timestamp    atomic.Int64
-	ticker       Ticker
-	stopCh       chan struct{}
-	startOnce    sync.Once
-	stopOnce     sync.Once
-	wg           sync.WaitGroup
+	client           *spanner.Client
+	queryConfig      QueryConfig
+	queryBuilder     *observationQueryBuilder
+	timestamp        atomic.Int64
+	expiredTimestamp atomic.Int64
+	ticker           Ticker
+	stopCh           chan struct{}
+	startOnce        sync.Once
+	stopOnce         sync.Once
+	wg               sync.WaitGroup
 
 	// For mocking in tests.
 	updateTimestamp func(context.Context) error

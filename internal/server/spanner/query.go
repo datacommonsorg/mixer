@@ -784,6 +784,13 @@ func (sc *spannerDatabaseClient) SpannerStalenessTimestamp() (time.Time, error) 
 	return time.Time{}, fmt.Errorf("error getting staleness timestamp")
 }
 
+// IsStalenessTimestampExpired returns true if the current staleness timestamp
+// has been observed as expired past Spanner's version retention window.
+func (sc *spannerDatabaseClient) IsStalenessTimestampExpired() bool {
+	val := sc.timestamp.Load()
+	return val != 0 && sc.expiredTimestamp.Load() == val
+}
+
 // shouldLogSQL checks whether to log the full interpolated SQL query based on request header.
 func shouldLogSQL(ctx context.Context) bool {
 	if md, ok := metadata.FromIncomingContext(ctx); ok {
@@ -856,6 +863,7 @@ func (sc *spannerDatabaseClient) executeQuery(
 
 	// Log error if timestamp is older than retention and fall back to exact staleness read.
 	if spanner.ErrCode(err) == codes.FailedPrecondition {
+		sc.expiredTimestamp.Store(ts.UnixNano())
 		slog.Error("Stale read timestamp expired. Falling back to exact staleness read.",
 			"expiredTimestamp", ts.String(),
 			"duration", defaultStalenessDuration.String())

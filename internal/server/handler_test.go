@@ -36,41 +36,91 @@ import (
 type versionTimestampProvider struct {
 	timestamp time.Time
 	err       error
+	expired   bool
 }
 
 func (p *versionTimestampProvider) SpannerStalenessTimestamp() (time.Time, error) {
 	return p.timestamp, p.err
 }
 
+func (p *versionTimestampProvider) IsStalenessTimestampExpired() bool {
+	return p.expired
+}
+
+// Test: GetVersion reports STALE_TIMESTAMP and EXPIRED_TIMESTAMP_NEAR_LIVE_FALLBACK with timestamp.
+// Situation: Provider returns a valid staleness timestamp with expired=false and expired=true.
+// Expectation: GetVersion populates spanner_staleness_timestamp and sets the matching spanner_read_mode.
 func TestGetVersionSpannerStalenessTimestamp(t *testing.T) {
 	want := time.Date(2026, time.July, 29, 10, 21, 34, 123456000, time.UTC)
-	server := newVersionTestServer(&versionTimestampProvider{timestamp: want})
 
-	got, err := server.GetVersion(context.Background(), &pb.GetVersionRequest{})
-	if err != nil {
-		t.Fatalf("GetVersion() error = %v", err)
-	}
-	if got.GetSpannerStalenessTimestamp() == nil || !got.GetSpannerStalenessTimestamp().AsTime().Equal(want) {
-		t.Fatalf("GetVersion().spanner_staleness_timestamp = %v, want %v", got.GetSpannerStalenessTimestamp(), want)
-	}
+	for _, tc := range []struct {
+		name         string
+		expired      bool
+		wantMode     pb.SpannerReadMode
+		wantModeJSON string
+	}{
+		{
+			name:         "active stale timestamp",
+			expired:      false,
+			wantMode:     pb.SpannerReadMode_STALE_TIMESTAMP,
+			wantModeJSON: `"spannerReadMode":"STALE_TIMESTAMP"`,
+		},
+		{
+			name:         "expired stale timestamp fallback",
+			expired:      true,
+			wantMode:     pb.SpannerReadMode_EXPIRED_TIMESTAMP_NEAR_LIVE_FALLBACK,
+			wantModeJSON: `"spannerReadMode":"EXPIRED_TIMESTAMP_NEAR_LIVE_FALLBACK"`,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			server := newVersionTestServer(&versionTimestampProvider{timestamp: want, expired: tc.expired})
 
-	jsonResponse, err := protojson.Marshal(got)
-	if err != nil {
-		t.Fatalf("protojson.Marshal() error = %v", err)
-	}
-	wantJSON := `"spannerStalenessTimestamp":"2026-07-29T10:21:34.123456Z"`
-	if !strings.Contains(string(jsonResponse), wantJSON) {
-		t.Fatalf("GetVersion() JSON = %s, want field %s", jsonResponse, wantJSON)
+			got, err := server.GetVersion(context.Background(), &pb.GetVersionRequest{})
+			if err != nil {
+				t.Fatalf("GetVersion() error = %v", err)
+			}
+			if got.GetSpannerStalenessTimestamp() == nil || !got.GetSpannerStalenessTimestamp().AsTime().Equal(want) {
+				t.Fatalf("GetVersion().spanner_staleness_timestamp = %v, want %v", got.GetSpannerStalenessTimestamp(), want)
+			}
+			if got.GetSpannerReadMode() != tc.wantMode {
+				t.Fatalf("GetVersion().spanner_read_mode = %v, want %v", got.GetSpannerReadMode(), tc.wantMode)
+			}
+
+			jsonResponse, err := protojson.Marshal(got)
+			if err != nil {
+				t.Fatalf("protojson.Marshal() error = %v", err)
+			}
+			wantTimestampJSON := `"spannerStalenessTimestamp":"2026-07-29T10:21:34.123456Z"`
+			if !strings.Contains(string(jsonResponse), wantTimestampJSON) {
+				t.Fatalf("GetVersion() JSON = %s, want field %s", jsonResponse, wantTimestampJSON)
+			}
+			if !strings.Contains(string(jsonResponse), tc.wantModeJSON) {
+				t.Fatalf("GetVersion() JSON = %s, want field %s", jsonResponse, tc.wantModeJSON)
+			}
+		})
 	}
 }
 
+// Test: GetVersion handles missing provider and unavailable staleness timestamp.
+// Situation: Spanner provider is nil or returns an error.
+// Expectation: Timestamp is omitted in both cases; read mode is UNSPECIFIED when provider is nil and NEAR_LIVE when provider returns an error.
 func TestGetVersionOmitsUnavailableSpannerStalenessTimestamp(t *testing.T) {
 	for _, tc := range []struct {
-		name     string
-		provider SpannerStalenessTimestampProvider
+		name         string
+		provider     SpannerStalenessTimestampProvider
+		wantMode     pb.SpannerReadMode
+		wantModeJSON string
 	}{
-		{name: "missing provider"},
-		{name: "timestamp error", provider: &versionTimestampProvider{err: errors.New("timestamp unavailable")}},
+		{
+			name:     "missing provider",
+			wantMode: pb.SpannerReadMode_SPANNER_READ_MODE_UNSPECIFIED,
+		},
+		{
+			name:         "timestamp error",
+			provider:     &versionTimestampProvider{err: errors.New("timestamp unavailable")},
+			wantMode:     pb.SpannerReadMode_NEAR_LIVE,
+			wantModeJSON: `"spannerReadMode":"NEAR_LIVE"`,
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			server := newVersionTestServer(tc.provider)
@@ -80,6 +130,20 @@ func TestGetVersionOmitsUnavailableSpannerStalenessTimestamp(t *testing.T) {
 			}
 			if got.GetSpannerStalenessTimestamp() != nil {
 				t.Fatalf("GetVersion().spanner_staleness_timestamp = %v, want nil", got.GetSpannerStalenessTimestamp())
+			}
+			if got.GetSpannerReadMode() != tc.wantMode {
+				t.Fatalf("GetVersion().spanner_read_mode = %v, want %v", got.GetSpannerReadMode(), tc.wantMode)
+			}
+			jsonResponse, err := protojson.Marshal(got)
+			if err != nil {
+				t.Fatalf("protojson.Marshal() error = %v", err)
+			}
+			if tc.wantModeJSON == "" {
+				if strings.Contains(string(jsonResponse), "spannerReadMode") {
+					t.Fatalf("GetVersion() JSON = %s, want spannerReadMode omitted", jsonResponse)
+				}
+			} else if !strings.Contains(string(jsonResponse), tc.wantModeJSON) {
+				t.Fatalf("GetVersion() JSON = %s, want field %s", jsonResponse, tc.wantModeJSON)
 			}
 		})
 	}

@@ -156,6 +156,9 @@ func (m *mockSpannerClient) Close()     {}
 func (m *mockSpannerClient) SpannerStalenessTimestamp() (time.Time, error) {
 	return time.Time{}, errors.New("Spanner staleness timestamp not available")
 }
+func (m *mockSpannerClient) IsStalenessTimestampExpired() bool {
+	return false
+}
 
 func TestSpannerResolve(t *testing.T) {
 	client := test.NewSpannerClient()

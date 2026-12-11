@@ -184,3 +184,36 @@ func TestTimestampResetOnNull(t *testing.T) {
 		t.Fatalf("Expected error when staleness timestamp is zero, but got nil")
 	}
 }
+
+// Test: Staleness timestamp expiration tracking and automatic reset.
+// Situation: Client transitions from zero, to an active timestamp, to expired, then to a newer timestamp and finally back to zero.
+// Expectation: IsStalenessTimestampExpired returns true only while sc.timestamp matches the recorded expiredTimestamp.
+func TestIsStalenessTimestampExpired(t *testing.T) {
+	sc := &spannerDatabaseClient{}
+	t1 := time.Date(2026, time.December, 8, 17, 24, 4, 0, time.UTC)
+	t2 := time.Date(2026, time.December, 11, 18, 0, 0, 0, time.UTC)
+
+	if sc.IsStalenessTimestampExpired() {
+		t.Fatalf("IsStalenessTimestampExpired() = true for zero timestamp, want false")
+	}
+
+	sc.timestamp.Store(t1.UnixNano())
+	if sc.IsStalenessTimestampExpired() {
+		t.Fatalf("IsStalenessTimestampExpired() = true before expiration recorded, want false")
+	}
+
+	sc.expiredTimestamp.Store(t1.UnixNano())
+	if !sc.IsStalenessTimestampExpired() {
+		t.Fatalf("IsStalenessTimestampExpired() = false for expired timestamp, want true")
+	}
+
+	sc.timestamp.Store(t2.UnixNano())
+	if sc.IsStalenessTimestampExpired() {
+		t.Fatalf("IsStalenessTimestampExpired() = true after timestamp advanced, want false")
+	}
+
+	sc.timestamp.Store(0)
+	if sc.IsStalenessTimestampExpired() {
+		t.Fatalf("IsStalenessTimestampExpired() = true after timestamp cleared to zero, want false")
+	}
+}

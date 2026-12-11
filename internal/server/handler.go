@@ -76,9 +76,17 @@ func (s *Server) GetVersion(
 		return nil, err
 	}
 	var spannerStalenessTimestamp *timestamppb.Timestamp
+	spannerReadMode := pb.SpannerReadMode_SPANNER_READ_MODE_UNSPECIFIED
 	if s.spannerStalenessTimestampProvider != nil {
 		if timestamp, err := s.spannerStalenessTimestampProvider.SpannerStalenessTimestamp(); err == nil {
 			spannerStalenessTimestamp = timestamppb.New(timestamp)
+			if s.spannerStalenessTimestampProvider.IsStalenessTimestampExpired() {
+				spannerReadMode = pb.SpannerReadMode_EXPIRED_TIMESTAMP_NEAR_LIVE_FALLBACK
+			} else {
+				spannerReadMode = pb.SpannerReadMode_STALE_TIMESTAMP
+			}
+		} else {
+			spannerReadMode = pb.SpannerReadMode_NEAR_LIVE
 		}
 	}
 	return &pb.GetVersionResponse{
@@ -89,6 +97,7 @@ func (s *Server) GetVersion(
 		FeatureFlags:              string(featureFlagsJson),
 		DataSourceIds:             s.dispatcher.GetSources(),
 		SpannerStalenessTimestamp: spannerStalenessTimestamp,
+		SpannerReadMode:           spannerReadMode,
 	}, nil
 }
 
