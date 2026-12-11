@@ -22,13 +22,13 @@
     </FaultRule>
     <!-- Apigee evaluates FaultRules bottom-to-top; conditions are also mutually exclusive. -->
     <FaultRule name="handle_OAuthJWTInvalid">
-      <Condition>(JWT.failed = true) AND (fault.name != "ErrorRetrievingJWKS")</Condition>
+      <Condition>(JWT.failed = true) AND (fault.name != "ErrorRetrievingJWKS") AND (fault.name != "InvalidKeyConfiguration")</Condition>
       <Step>
         <Name>rewrite-oauth-unauthorized</Name>
       </Step>
     </FaultRule>
     <FaultRule name="handle_OAuthJWKSUnavailable">
-      <Condition>(fault.name = "ErrorRetrievingJWKS")</Condition>
+      <Condition>(JWT.failed = true) AND ((fault.name = "ErrorRetrievingJWKS") OR (fault.name = "InvalidKeyConfiguration"))</Condition>
       <Step>
         <Name>rewrite-oauth-unavailable</Name>
       </Step>
