@@ -40,6 +40,7 @@ ingress:
   annotations:
     {
       ingress.gcp.kubernetes.io/pre-shared-cert: "mixer-certificate,multi-domain-2026,api-esp",
+      kubernetes.io/ingress.allow-http: "false",
     }
 
 serviceGroups:
