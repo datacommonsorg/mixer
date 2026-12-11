@@ -33,6 +33,7 @@ mixer:
 ingress:
   enabled: true
   name: mixer-ingress-dev
+  securityPolicy: "mixer-cloud-armor-backend-ddos-policy"
   annotations:
     {
       kubernetes.io/ingress.global-static-ip-name: mixer-ip,
