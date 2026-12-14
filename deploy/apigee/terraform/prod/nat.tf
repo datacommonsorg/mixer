@@ -3,7 +3,7 @@
 # Phase 2: activate = true  (routes Apigee egress through this IP once Mixer allowlist is attached).
 resource "google_apigee_nat_address" "us_central1_egress" {
   name        = "apigee-egress-nat-us-central1"
-  instance_id = "organizations/${var.project_id}/instances/us-central1"
+  instance_id = module.apigee.instances["us-central1"].id
   activate    = var.activate_static_nat
 
   depends_on = [module.apigee]
