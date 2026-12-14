@@ -15,3 +15,5 @@ include_proxies = true
 
 cloud_armor_rate_limit_preview = true
 cloud_armor_waf_preview = true
+
+activate_static_nat = false
