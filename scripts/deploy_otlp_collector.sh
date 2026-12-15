@@ -39,15 +39,53 @@ if ! kubectl config current-context > /dev/null 2>&1; then
   exit 1
 fi
 
+# Patch pod and container securityContext to satisfy GKE Security Posture
+# (non-root, no privilege escalation, read-only root filesystem, drop ALL caps).
+patch_security_context() {
+  echo "Applying hardened securityContext to opentelemetry-collector..."
+  kubectl patch deployment opentelemetry-collector \
+    --namespace opentelemetry \
+    --type=strategic \
+    --patch '{
+      "spec": {
+        "template": {
+          "spec": {
+            "securityContext": {
+              "runAsNonRoot": true,
+              "runAsUser": 10001,
+              "seccompProfile": {
+                "type": "RuntimeDefault"
+              }
+            },
+            "containers": [
+              {
+                "name": "opentelemetry-collector",
+                "securityContext": {
+                  "allowPrivilegeEscalation": false,
+                  "readOnlyRootFilesystem": true,
+                  "capabilities": {
+                    "drop": ["ALL"]
+                  }
+                }
+              }
+            ]
+          }
+        }
+      }
+    }'
+}
+
 # Check if collector is already deployed
 if kubectl get deployment opentelemetry-collector --namespace opentelemetry > /dev/null 2>&1; then
   echo "Verified that the OTLP collector is already deployed."
+  patch_security_context
   exit 0
 fi
 
 echo "OTLP collector deployment not found. Deploying the Google-built collector using kustomize..."
 kubectl kustomize https://github.com/GoogleCloudPlatform/otlp-k8s-ingest.git/k8s/base \
 | envsubst | kubectl apply -f -
+patch_security_context
 echo "OTLP collector deployment applied."
 
 echo "Updating permissions for OTLP collector service account..."
