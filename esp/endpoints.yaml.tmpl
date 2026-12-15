@@ -57,7 +57,7 @@ usage:
   # V0 APIs can be called without an API Key.
   # This will be removed once the V0 users are fully migrated.
   - selector: "datacommons.Mixer.GetStats"
-    allow_unregistered_calls: true
+    allow_unregistered_calls: false
   - selector: "datacommons.Mixer.GetStatSetSeries"
     allow_unregistered_calls: true
   - selector: "datacommons.Mixer.GetStatSetWithinPlace"
@@ -69,9 +69,9 @@ usage:
   - selector: "datacommons.Mixer.GetStatSetSeriesWithinPlace"
     allow_unregistered_calls: true
   - selector: "datacommons.Mixer.GetLocationsRankings"
-    allow_unregistered_calls: true
+    allow_unregistered_calls: false
   - selector: "datacommons.Mixer.GetRelatedLocations"
-    allow_unregistered_calls: true
+    allow_unregistered_calls: false
   - selector: "datacommons.Mixer.GetPlacePageData"
     allow_unregistered_calls: true
   - selector: "datacommons.Mixer.Search"
@@ -89,14 +89,14 @@ usage:
   - selector: "datacommons.Mixer.GetStatVarPath"
     allow_unregistered_calls: true
   - selector: "datacommons.Mixer.SearchStatVar"
-    allow_unregistered_calls: true
+    allow_unregistered_calls: false
   - selector: "datacommons.Mixer.GetStatVarSummary"
     allow_unregistered_calls: true
   - selector: "datacommons.Mixer.CompareEntities"
     allow_unregistered_calls: true
   - selector: "datacommons.Mixer.ResolveEntities"
-    allow_unregistered_calls: true
+    allow_unregistered_calls: false
   - selector: "datacommons.Mixer.ResolveCoordinates"
-    allow_unregistered_calls: true
+    allow_unregistered_calls: false
   - selector: "datacommons.Mixer.ResolveIds"
-    allow_unregistered_calls: true
+    allow_unregistered_calls: false
