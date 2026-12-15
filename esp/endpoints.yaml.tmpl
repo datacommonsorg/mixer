@@ -54,6 +54,6 @@ backend:
 
 usage:
   rules:
-  # Remaining active V0 calls requires API keys with the exception of GetVersion
+  # # Only allow /version without an API key; all other RPCs require one.
   - selector: "datacommons.Mixer.GetVersion"
     allow_unregistered_calls: true
