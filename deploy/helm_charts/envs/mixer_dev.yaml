@@ -68,9 +68,3 @@ serviceGroups:
       memoryLimit: "4G"
   default:
     replicas: 2
-
-embeddingsSidecar:
-  env:
-    vertex_ai_models:
-      uae-large-v1-model:
-        prediction_endpoint_id: "1400502935879680000"
