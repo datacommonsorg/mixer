@@ -54,7 +54,7 @@ backend:
 
 usage:
   rules:
-  # V0 APIs can be called without an API Key.
+  # Remaining active V0 calls requires API keys with the exception of GetVersion
   # This will be removed once the V0 users are fully migrated.
   - selector: "datacommons.Mixer.GetStats"
     allow_unregistered_calls: false
