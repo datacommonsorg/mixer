@@ -83,7 +83,7 @@ func (s *Server) GetVersion(
 			spannerStalenessTimestamp = timestamppb.New(timestamp)
 			spannerReadMode = pb.SpannerReadMode_STALE_TIMESTAMP
 			if s.spannerStalenessTimestampProvider.IsStalenessTimestampExpired(timestamp) {
-				spannerReadMode = pb.SpannerReadMode_EXPIRED_TIMESTAMP_NEAR_LIVE_FALLBACK
+				spannerReadMode = pb.SpannerReadMode_EXPIRED_TIMESTAMP_LIVE_FALLBACK
 			}
 		}
 	}

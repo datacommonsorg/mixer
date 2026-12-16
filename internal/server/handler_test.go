@@ -47,7 +47,7 @@ func (p *versionTimestampProvider) IsStalenessTimestampExpired(ts time.Time) boo
 	return p.expired && ts.Equal(p.timestamp)
 }
 
-// Test: GetVersion reports STALE_TIMESTAMP and EXPIRED_TIMESTAMP_NEAR_LIVE_FALLBACK with timestamp.
+// Test: GetVersion reports STALE_TIMESTAMP and EXPIRED_TIMESTAMP_LIVE_FALLBACK with timestamp.
 // Situation: Provider returns a valid staleness timestamp with expired=false and expired=true.
 // Expectation: GetVersion populates spanner_staleness_timestamp and sets the matching spanner_read_mode, checking expiration against the returned timestamp.
 func TestGetVersionSpannerStalenessTimestamp(t *testing.T) {
@@ -68,8 +68,8 @@ func TestGetVersionSpannerStalenessTimestamp(t *testing.T) {
 		{
 			name:         "expired stale timestamp fallback",
 			expired:      true,
-			wantMode:     pb.SpannerReadMode_EXPIRED_TIMESTAMP_NEAR_LIVE_FALLBACK,
-			wantModeJSON: `"spannerReadMode":"EXPIRED_TIMESTAMP_NEAR_LIVE_FALLBACK"`,
+			wantMode:     pb.SpannerReadMode_EXPIRED_TIMESTAMP_LIVE_FALLBACK,
+			wantModeJSON: `"spannerReadMode":"EXPIRED_TIMESTAMP_LIVE_FALLBACK"`,
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

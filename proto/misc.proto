@@ -67,7 +67,7 @@ enum SpannerReadMode {
   // Reading at a fixed stale timestamp pinned in spanner_staleness_timestamp.
   STALE_TIMESTAMP = 2;
   // Pinned timestamp exceeded Spanner version retention; falling back to defaultStalenessDuration.
-  EXPIRED_TIMESTAMP_NEAR_LIVE_FALLBACK = 3;
+  EXPIRED_TIMESTAMP_LIVE_FALLBACK = 3;
 }
 
 // Get version response.
