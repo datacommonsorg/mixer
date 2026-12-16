@@ -34,6 +34,8 @@ type coordinateMockSpannerClient struct {
 	getNodeEdgesByProp map[string]map[string][]*Edge
 	assertGetNodeEdges func(ids []string, arc *v2.Arc, pageSize, offset int)
 	vectorSearchRes    []*VectorSearchResult
+	// assertVectorSearch may be invoked concurrently when Resolve processes multiple nodes.
+	assertVectorSearch func(nodeTypes []string, embeddingLabel string)
 }
 
 func (m *coordinateMockSpannerClient) GetNodeProps(ctx context.Context, ids []string, out bool) (map[string][]*Property, error) {
@@ -121,9 +123,11 @@ func (m *coordinateMockSpannerClient) GetFilteredTopic(ctx context.Context, node
 }
 
 func (m *coordinateMockSpannerClient) VectorSearchQuery(ctx context.Context, tableName string, limit int, embeddings []float64, numLeaves int, threshold float64, nodeTypes []string, embeddingLabel string) ([]*VectorSearchResult, error) {
+	if m.assertVectorSearch != nil {
+		m.assertVectorSearch(nodeTypes, embeddingLabel)
+	}
 	return m.vectorSearchRes, nil
 }
-
 
 func (m *coordinateMockSpannerClient) GetChildTypes(ctx context.Context, ancestors []string) (map[string][]string, error) {
 	return nil, nil

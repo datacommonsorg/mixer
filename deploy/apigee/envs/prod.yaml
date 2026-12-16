@@ -22,6 +22,12 @@ proxies:
     policies:
       - add-cors
       - copy-key-param-to-header
+      - set-is-public-endpoint
+      - verify-oauth-jwt
+      - reject-invalid-oauth-token
+      - rewrite-oauth-unauthorized
+      - rewrite-oauth-unavailable
+      - serve-oauth-protected-resource
       - verify-api-key-in-header
       - rewrite-missing-key-message
       - rewrite-missing-allow-header-error

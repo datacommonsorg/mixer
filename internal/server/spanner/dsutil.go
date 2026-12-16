@@ -142,6 +142,16 @@ func getOffset(nextToken, dataSourceID string) (offset int, isExhausted bool, er
 	return 0, true, nil
 }
 
+// nextSpannerOffset returns the offset for the next page and whether another
+// page is permitted within pagination.MaxSpannerOffset.
+func nextSpannerOffset(offset, pageSize int) (int, bool) {
+	nextOffset := offset + pageSize
+	if nextOffset > pagination.MaxSpannerOffset {
+		return 0, false
+	}
+	return nextOffset, true
+}
+
 // getNextToken encodes next offset in a nextToken string.
 func getNextToken(offset int, dataSourceID string) (string, error) {
 	pi := &pbv2.Pagination{
@@ -211,6 +221,7 @@ func nodeEdgesToNodeResponse(nodes []string, edgesBySubjectID map[string][]*Edge
 	sortedNodes := slices.Compact(slices.Sorted(slices.Values(nodes)))
 
 	rows := 0
+	truncated := false
 	for _, subjectID := range sortedNodes {
 		edges, ok := edgesBySubjectID[subjectID]
 		if !ok {
@@ -222,14 +233,17 @@ func nodeEdgesToNodeResponse(nodes []string, edgesBySubjectID map[string][]*Edge
 
 		// We requested pageSize+1 rows,
 		// so having this many rows indicates that we have at least one more request,
-		// so generate nextToken.
-		if rows == pageSize+1 && nodeResponse.NextToken == "" {
+		// so generate nextToken when the next offset stays within MaxSpannerOffset.
+		if rows == pageSize+1 && !truncated {
+			truncated = true
 			edges = edges[:len(edges)-1]
-			nextToken, err := getNextToken(offset+pageSize, id)
-			if err != nil {
-				return nil, err
+			if nextOffset, ok := nextSpannerOffset(offset, pageSize); ok {
+				nextToken, err := getNextToken(nextOffset, id)
+				if err != nil {
+					return nil, err
+				}
+				nodeResponse.NextToken = nextToken
 			}
-			nodeResponse.NextToken = nextToken
 		}
 
 		linkedGraph, err := nodeEdgesToLinkedGraph(edges)

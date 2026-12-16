@@ -426,6 +426,7 @@ serviceAccount:
 ingress:
   name:
   enabled: true
+  securityPolicy: ""
   annotations:
     {
       kubernetes.io/ingress.global-static-ip-name: mixer-ip,

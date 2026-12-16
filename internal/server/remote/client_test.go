@@ -19,10 +19,13 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	sdmxpb "github.com/datacommonsorg/mixer/internal/proto/sdmx"
 	pbv2 "github.com/datacommonsorg/mixer/internal/proto/v2"
+	"github.com/datacommonsorg/mixer/internal/server/datasource"
+	"github.com/datacommonsorg/mixer/internal/server/pagination"
 	"github.com/datacommonsorg/mixer/internal/server/resource"
 	"github.com/datacommonsorg/mixer/internal/util"
 	"github.com/google/go-cmp/cmp"
@@ -130,23 +133,7 @@ func TestRemoteClientNodeKeepsCallerPaginationToken(t *testing.T) {
 	const remoteToken = "remote-page-two"
 	var sentNextToken string
 
-	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		body, err := io.ReadAll(r.Body)
-		if err != nil {
-			t.Errorf("reading remote request body: %v", err)
-			return
-		}
-		sentReq := &pbv2.NodeRequest{}
-		if err := protojson.Unmarshal(body, sentReq); err != nil {
-			t.Errorf("unmarshaling remote request: %v", err)
-			return
-		}
-		sentNextToken = sentReq.GetNextToken()
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusOK)
-		_, _ = w.Write([]byte(`{}`))
-	}))
-	defer ts.Close()
+	ts := newNodeTestServer(t, "", &sentNextToken)
 
 	client, err := NewRemoteClient(&resource.Metadata{
 		RemoteMixerDomain: ts.URL,
@@ -156,10 +143,10 @@ func TestRemoteClientNodeKeepsCallerPaginationToken(t *testing.T) {
 		t.Fatalf("NewRemoteClient() error = %v", err)
 	}
 
-	// The remote data source keys its pagination info by the remote mixer domain.
+	// The remote data source keys its pagination info by the hashed remote ID.
 	callerToken, err := util.EncodeProto(&pbv2.Pagination{
 		Info: []*pbv2.Pagination_DataSourceInfo{{
-			Id: ts.URL,
+			Id: datasource.HashedID(datasource.TypeRemote, ts.URL),
 			DataSourceInfo: &pbv2.Pagination_DataSourceInfo_StringInfo{
 				StringInfo: remoteToken,
 			},
@@ -183,6 +170,87 @@ func TestRemoteClientNodeKeepsCallerPaginationToken(t *testing.T) {
 	}
 	if sentNextToken != remoteToken {
 		t.Errorf("remote received next token = %q, want %q", sentNextToken, remoteToken)
+	}
+}
+
+func TestRemoteClientNodeUsesHashedPaginationID(t *testing.T) {
+	tests := []struct {
+		name                string
+		incomingRemoteToken string
+		outgoingRemoteToken string
+	}{
+		{
+			name:                "hashed remote id token emits hashed remote id without leaking url",
+			incomingRemoteToken: "upstream-page-1",
+			outgoingRemoteToken: "upstream-page-2",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			var sentNextToken string
+			ts := newNodeTestServer(t, tc.outgoingRemoteToken, &sentNextToken)
+
+			client, err := NewRemoteClient(&resource.Metadata{
+				RemoteMixerDomain: ts.URL,
+				RemoteMixerAPIKey: "test-api-key",
+			})
+			if err != nil {
+				t.Fatalf("NewRemoteClient() error = %v", err)
+			}
+			ds := NewRemoteDataSource(client)
+			wantID := datasource.HashedID(datasource.TypeRemote, ts.URL)
+			if got := ds.Id(); got != wantID {
+				t.Errorf("RemoteDataSource.Id() = %q, want %q", got, wantID)
+			}
+			if strings.Contains(ds.Id(), ts.URL) {
+				t.Errorf("RemoteDataSource.Id() = %q leaked remote URL %q", ds.Id(), ts.URL)
+			}
+
+			callerToken, err := util.EncodeProto(&pbv2.Pagination{
+				Info: []*pbv2.Pagination_DataSourceInfo{{
+					Id: wantID,
+					DataSourceInfo: &pbv2.Pagination_DataSourceInfo_StringInfo{
+						StringInfo: tc.incomingRemoteToken,
+					},
+				}},
+			})
+			if err != nil {
+				t.Fatalf("EncodeProto() error = %v", err)
+			}
+
+			req := &pbv2.NodeRequest{
+				Nodes:     []string{"geoId/06"},
+				Property:  "->name",
+				NextToken: callerToken,
+			}
+			resp, err := ds.Node(context.Background(), req, 100)
+			if err != nil {
+				t.Fatalf("Node() error = %v", err)
+			}
+			if got := req.GetNextToken(); got != callerToken {
+				t.Errorf("caller request next token = %q, want %q", got, callerToken)
+			}
+			if sentNextToken != tc.incomingRemoteToken {
+				t.Errorf("remote received next token = %q, want %q", sentNextToken, tc.incomingRemoteToken)
+			}
+
+			decoded, err := pagination.DecodeNextToken(resp.GetNextToken())
+			if err != nil {
+				t.Fatalf("DecodeNextToken() error = %v", err)
+			}
+			wantPagination := &pbv2.Pagination{
+				Info: []*pbv2.Pagination_DataSourceInfo{{
+					Id: wantID,
+					DataSourceInfo: &pbv2.Pagination_DataSourceInfo_StringInfo{
+						StringInfo: tc.outgoingRemoteToken,
+					},
+				}},
+			}
+			if diff := cmp.Diff(wantPagination, decoded, protocmp.Transform()); diff != "" {
+				t.Errorf("decoded response next_token mismatch (-want +got):\n%s", diff)
+			}
+		})
 	}
 }
 
@@ -355,4 +423,32 @@ func TestRemoteClientSampleChildEntities(t *testing.T) {
 			}
 		})
 	}
+}
+
+// newNodeTestServer starts a test HTTP server that captures the incoming
+// NodeRequest nextToken and responds with a NodeResponse carrying responseNextToken.
+func newNodeTestServer(t *testing.T, responseNextToken string, capturedNextToken *string) *httptest.Server {
+	t.Helper()
+	respBytes, err := protojson.Marshal(&pbv2.NodeResponse{NextToken: responseNextToken})
+	if err != nil {
+		t.Fatalf("protojson.Marshal() error = %v", err)
+	}
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, err := io.ReadAll(r.Body)
+		if err != nil {
+			t.Errorf("reading remote request body: %v", err)
+			return
+		}
+		sentReq := &pbv2.NodeRequest{}
+		if err := protojson.Unmarshal(body, sentReq); err != nil {
+			t.Errorf("unmarshaling remote request: %v", err)
+			return
+		}
+		*capturedNextToken = sentReq.GetNextToken()
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write(respBytes)
+	}))
+	t.Cleanup(ts.Close)
+	return ts
 }

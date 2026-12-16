@@ -66,6 +66,8 @@ type Flags struct {
 	UseMaterializedLinkedEdge bool `yaml:"UseMaterializedLinkedEdge"`
 	// Whether to enable the non-place entity resolver.
 	EnableNonPlaceEntityResolver bool `yaml:"EnableNonPlaceEntityResolver"`
+	// Whether to mount MCP v2 at /mcp/v2 and serve it as the default /mcp version.
+	EnableMcpV2 bool `yaml:"EnableMcpV2"`
 }
 
 // setDefaultValues creates a new Flags struct with default values.
@@ -89,6 +91,7 @@ func setDefaultValues() *Flags {
 		BulkSVGBuildRightNodes:                         []string{"dc/g/Root"},
 		UseMaterializedLinkedEdge:                      false,
 		EnableNonPlaceEntityResolver:                   false,
+		EnableMcpV2:                                    false,
 	}
 }
 

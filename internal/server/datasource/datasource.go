@@ -16,6 +16,7 @@ package datasource
 
 import (
 	"context"
+	"crypto/sha256"
 	"fmt"
 
 	"github.com/datacommonsorg/mixer/internal/nodefetcher"
@@ -38,6 +39,9 @@ const (
 // defaultFetchAllPageSize is the default page size for NodeFetchAll sequential queries.
 const defaultFetchAllPageSize = 1000
 
+// hashedIDBytes is the number of SHA-256 bytes (8 hex characters) used for opaque data source IDs.
+const hashedIDBytes = 4
+
 // DataSource interface defines the common methods for all data sources.
 type DataSource interface {
 	Type() DataSourceType
@@ -55,6 +59,14 @@ type DataSource interface {
 	FilterStatVarsByEntity(context.Context, *pb.FilterStatVarsByEntityRequest) (*pb.FilterStatVarsByEntityResponse, error)
 	ChildTypes(context.Context, *pbv2.ChildTypesRequest) (*pbv2.ChildTypesResponse, error)
 	SampleChildEntities(context.Context, *pbv2.SampleChildEntitiesRequest) (*pbv2.SampleChildEntitiesResponse, error)
+}
+
+// HashedID returns a deterministic opaque data source ID in the form
+// "<sourceType>-<8-char sha256 hex>" so pagination tokens and /version do not
+// expose raw database URIs, file paths, or remote URLs.
+func HashedID(sourceType DataSourceType, rawID string) string {
+	sum := sha256.Sum256([]byte(rawID))
+	return fmt.Sprintf("%s-%x", sourceType, sum[:hashedIDBytes])
 }
 
 // NodeFetchAll fetches all NodeResponse pages for a given request by repeatedly calling ds.Node

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<AssignMessage async="false" continueOnError="false" enabled="true" name="rewrite-oauth-unavailable">
+  <DisplayName>rewrite-oauth-unavailable</DisplayName>
+  <Set>
+    <Headers>
+      <Header name="Retry-After">2</Header>
+    </Headers>
+    <Payload contentType="application/json">{"error": "temporarily_unavailable", "error_description": "Authorization server signing keys are temporarily unavailable."}</Payload>
+    <StatusCode>503</StatusCode>
+    <ReasonPhrase>Service Unavailable</ReasonPhrase>
+  </Set>
+  <IgnoreUnresolvedVariables>true</IgnoreUnresolvedVariables>
+</AssignMessage>
