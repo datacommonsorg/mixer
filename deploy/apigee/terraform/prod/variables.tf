@@ -77,6 +77,12 @@ variable "deployment_service_account" {
   type = string
 }
 
+# Maximum requests per IP allowed within 60 seconds by Cloud Armor (DDoS backstop).
+variable "cloud_armor_rate_limit_count" {
+  type    = number
+  default = 10000
+}
+
 # Whether the Cloud Armor per-IP rate limit throttle rule runs in preview (log-only) mode.
 variable "cloud_armor_rate_limit_preview" {
   type    = bool
