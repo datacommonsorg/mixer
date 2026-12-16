@@ -103,7 +103,7 @@ func TestGetVersionSpannerStalenessTimestamp(t *testing.T) {
 
 // Test: GetVersion handles missing provider and unavailable staleness timestamp.
 // Situation: Spanner provider is nil or returns an error.
-// Expectation: Timestamp is omitted in both cases; read mode is UNSPECIFIED when provider is nil and NEAR_LIVE when provider returns an error.
+// Expectation: Timestamp is omitted in both cases; read mode is UNSPECIFIED when provider is nil and LIVE when provider returns an error.
 func TestGetVersionOmitsUnavailableSpannerStalenessTimestamp(t *testing.T) {
 	for _, tc := range []struct {
 		name         string
@@ -118,8 +118,8 @@ func TestGetVersionOmitsUnavailableSpannerStalenessTimestamp(t *testing.T) {
 		{
 			name:         "timestamp error",
 			provider:     &versionTimestampProvider{err: errors.New("timestamp unavailable")},
-			wantMode:     pb.SpannerReadMode_NEAR_LIVE,
-			wantModeJSON: `"spannerReadMode":"NEAR_LIVE"`,
+			wantMode:     pb.SpannerReadMode_LIVE,
+			wantModeJSON: `"spannerReadMode":"LIVE"`,
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
