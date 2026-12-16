@@ -13,7 +13,9 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-# Deploys the Google-built OTLP collector to the GKE cluster if it is not already deployed.
+# Deploys the Google-built OTLP collector to the GKE cluster if it is not already deployed,
+# and applies the hardened pod/container securityContext patch (idempotent on existing
+# deployments — triggers no rollout when the securityContext already matches).
 # This script can be run standalone, however,
 # it expects that kubectl is already configured to point to the correct GKE cluster.
 
@@ -53,6 +55,7 @@ patch_security_context() {
             "securityContext": {
               "runAsNonRoot": true,
               "runAsUser": 10001,
+              "runAsGroup": 10001,
               "seccompProfile": {
                 "type": "RuntimeDefault"
               }
