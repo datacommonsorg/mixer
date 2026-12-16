@@ -46,7 +46,10 @@ install_reloader_on_cluster() {
     --namespace default \
     --set reloader.logFormat=json \
     --set reloader.reloadOnCreate=true \
-    --set reloader.reloadOnDelete=true
+    --set reloader.reloadOnDelete=true \
+    --set reloader.deployment.containerSecurityContext.allowPrivilegeEscalation=false \
+    --set reloader.deployment.containerSecurityContext.readOnlyRootFilesystem=true \
+    --set 'reloader.deployment.containerSecurityContext.capabilities.drop[0]=ALL'
 }
 
 # Add the stakater helm repository
