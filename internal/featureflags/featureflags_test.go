@@ -99,11 +99,11 @@ flags:
 			wantErr: false,
 		},
 		{
-			// Flag files written for older binaries may still set the removed flag.
-			name: "removed multi entity schema flag is ignored",
+			// Flag files written for older binaries may still set removed flags.
+			name: "removed flag is ignored",
 			fileContent: `
 flags:
-  UseMultiEntitySchema: true
+  RemovedFlag: true
 `,
 			want:    expectedFlags(),
 			wantErr: false,

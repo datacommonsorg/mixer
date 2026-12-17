@@ -13,43 +13,47 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-# This script builds and pushes the Mixer Docker image to GCR.
-# It also generates and uploads the gRPC descriptor to GCS (gs://datcom-mixer-grpc).
-# It is intended for manual or dev builds and avoids triggering the main CI/CD pipeline.
+# This script builds and pushes a Mixer Docker image to Artifact Registry in
+# datcom-ci and uploads its gRPC descriptor to GCS (gs://datcom-mixer-grpc).
+# It is intended for manual or dev builds and avoids triggering CI/CD.
 #
-# Usage: ./scripts/push_image.sh [PROJECT_ID] [ENV]
+# Usage: ./scripts/push_image.sh <TAG>
 #
 # Arguments:
-#   PROJECT_ID (Optional): The GCP project ID to push to. Defaults to "datcom-ci".
-#   ENV        (Optional): Environment name. If set to "DEV", the tag will be prefixed with "dev-".
+#   TAG (Required): Descriptive image tag starting with "dev-" (e.g. dev-my-feature).
+#                   The dev- prefix keeps manual builds isolated from Cloud Deploy
+#                   pipelines, which filter out dev-* tags when selecting CI SHAs.
 #
-# Example: ./scripts/push_image.sh datcom-ci DEV
+# Example:
+#   ./scripts/push_image.sh dev-my-feature
 #
 # Configuration:
 #   Calls build/ci/cloudbuild.manual_push_image.yaml
 
 set -e
 
-PROJECT_ID="$1"
-ENV="$2"
-
-if [[ -z "$PROJECT_ID" ]]; then
-  PROJECT_ID=datcom-ci
+if [[ $# -ne 1 || -z "$1" ]]; then
+  echo "Usage: $0 <TAG>" >&2
+  echo "  TAG (required): Descriptive image tag starting with 'dev-' (e.g. dev-my-feature)." >&2
+  exit 1
 fi
 
 DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" >/dev/null 2>&1 && pwd )"
 ROOT="$(dirname "$DIR")"
 
-TAG="$(git rev-parse --short=7 HEAD)"
-if [[ "$ENV" == "DEV" ]]; then
-  TAG="dev-$TAG"
+cd "$ROOT"
+
+TAG="$1"
+
+if [[ ! "$TAG" =~ ^dev-.+ ]]; then
+  echo "Error: Tag '$TAG' must start with 'dev-' (for example, dev-my-feature)." >&2
+  exit 1
 fi
 
-cd "$ROOT"
-echo "Building and pushing mixer image to gcr.io/$PROJECT_ID/datacommons-mixer:$TAG"
+echo "Building and pushing mixer image to gcr.io/datcom-ci/datacommons-mixer:$TAG"
 
 gcloud builds submit . \
   --async \
-  --project="$PROJECT_ID" \
+  --project=datcom-ci \
   --config=build/ci/cloudbuild.manual_push_image.yaml \
-  --substitutions=_TAG="$TAG",_PROJECT_ID="$PROJECT_ID"
+  --substitutions=_TAG="$TAG"

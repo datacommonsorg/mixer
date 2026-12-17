@@ -1,10 +1,8 @@
 # Flags for mixer bundled with website dev
 clusters:
   - projects/datcom-website-dev/locations/us-central1/clusters/website-us-central1
-liveUrl: https://dev.datacommons.org
 flags:
   V3MirrorFraction: 1.0
-  WriteUsageLogs: 1.0
   UseSpannerGraph: true
   SpannerGraphDatabase: projects/datcom-store/instances/dc-graph-staging/databases/dc_graph_1
   V2DivertFraction: 1.0
