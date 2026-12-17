@@ -4,12 +4,8 @@ clusters:
 liveUrl: https://autopush.datacommons.org
 flags:
   V3MirrorFraction: 1.0
-  WriteUsageLogs: 1.0
   UseSpannerGraph: true
   SpannerGraphDatabase: projects/datcom-store/instances/dc-graph-staging/databases/dc_graph
-  EnableSpannerSearchEmbeddings: true
-  UseMultiEntitySchema: true
   EnableSDMXDataApi: true
-  UseSpannerKeyValueStore: true
   UseNewIngestionHistorySchema: true
   UseMaterializedLinkedEdge: true

@@ -59,6 +59,7 @@ type SpannerClient interface {
 	GetSdmxObservations(ctx context.Context, req *sdmxpb.SdmxDataQuery) (*sdmxpb.SdmxDataResult, error)
 	GetSdmxAvailability(ctx context.Context, req *sdmxpb.SdmxAvailabilityQuery) (*sdmxpb.SdmxAvailabilityResult, error)
 	SpannerStalenessTimestamp() (time.Time, error)
+	IsStalenessTimestampExpired(ts time.Time) bool
 	Id() string
 	Start()
 	Close()
@@ -89,6 +90,9 @@ type spannerDatabaseClient struct {
 
 	// Logging/State tracking for the timestamp poller.
 	tracker *stalenessTracker
+
+	// Last staleness timestamp (UnixNano) that Spanner rejected as older than its version retention period.
+	expiredTimestamp atomic.Int64
 
 	// Flag to dynamically track if the Spanner schema has been initialized.
 	dbInitialized atomic.Bool
