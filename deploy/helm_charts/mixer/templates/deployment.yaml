@@ -61,6 +61,9 @@ spec:
         cloud.google.com/gke-nodepool: {{ $group.nodePool }}
       {{- end }}
       serviceAccountName: {{ $.Values.serviceAccount.name }}
+      {{- if and $.Values.securityContext $.Values.securityContext.enabled }}
+      {{- include "mixer.podSecurityContext" $ | nindent 6 }}
+      {{- end }}
       volumes:
         - name: schema-mapping
           configMap:
@@ -74,7 +77,17 @@ spec:
             defaultMode: 420
             name: service-config-configmap
         - name: dynamic-config
-          emptyDir: {}
+          emptyDir:
+            sizeLimit: 1Mi
+        - name: init-tmp
+          emptyDir:
+            sizeLimit: 64Mi
+        - name: mixer-tmp
+          emptyDir:
+            sizeLimit: 64Mi
+        - name: esp-tmp
+          emptyDir:
+            sizeLimit: 64Mi
         - name: static-bt-config-volume
           configMap:
             name: {{ include "mixer.fullname" $ }}-store-config
@@ -85,15 +98,14 @@ spec:
           configMap:
             name: mixer-feature-flags
             optional: true
-      {{- if $group.enableEmbeddingsSidecar }}
-        - name: embeddings-config
-          configMap:
-            name: {{ include "mixer.fullname" $ }}-embeddings-config
-            optional: true
-      {{- end }}
       initContainers:
         - name: update-bigtable-info
           image: gcr.io/datcom-ci/datacommons-script-runner:latest
+          # datacommons-script-runner stays root in its Dockerfile because Cloud Build
+          # steps also use it; run as Debian 'nobody' (65534) in GKE pods.
+          {{- if and $.Values.securityContext $.Values.securityContext.enabled }}
+          {{- include "mixer.containerSecurityContext" (dict "uid" 65534 "gid" 65534) | nindent 10 }}
+          {{- end }}
           command:
             - /bin/bash
             - -c
@@ -124,16 +136,27 @@ spec:
               gcloud storage cp gs://datcom-control/latest_base_bigquery_version.txt $BQ_OUTPUT_FILE
               echo "Successfully fetched BigQuery version."
               cat $BQ_OUTPUT_FILE
+              chmod 0644 "$BT_OUTPUT_FILE" "$BQ_OUTPUT_FILE"
               {{- else }}
               echo "Skipping dynamic config fetch for {{ default "unknown" $.Values.mixer.hostProject }}."
               {{- end }}
+          env:
+            - name: HOME
+              value: /tmp
+            - name: CLOUDSDK_CONFIG
+              value: /tmp/gcloud
           volumeMounts:
             - name: dynamic-config
               mountPath: /dynamic-config
+            - name: init-tmp
+              mountPath: /tmp
       containers:
         - name: mixer
           image:  "{{ $.Values.mixer.image.repository }}{{- if $.Values.mixer.image.tag -}}:{{ $.Values.mixer.image.tag }}{{- end }}"
           imagePullPolicy: {{ $.Values.mixer.image.pullPolicy }}
+          {{- if and $.Values.securityContext $.Values.securityContext.enabled }}
+          {{- include "mixer.containerSecurityContext" (dict "uid" 10001 "gid" 10001) | nindent 10 }}
+          {{- end }}
           resources:
             limits:
               memory: {{ $group.resources.memoryLimit }}
@@ -214,27 +237,28 @@ spec:
               {{- if eq $.Values.mixer.enableMcpPreview true }}
               --enable_mcp_preview=true \
               {{- end }}
-              {{- if $group.enableEmbeddingsSidecar }}
-              --embeddings_server_url="http://localhost:{{ $.Values.embeddingsSidecar.port }}" \
-              {{- end }}
-              {{- if $.Values.mixer.resolveEmbeddingsIndexes }}
-              --resolve_embeddings_indexes={{ $.Values.mixer.resolveEmbeddingsIndexes }} \
-              {{- end }}
               --feature_flags_path=/datacommons/flags/feature_flags.yaml
           volumeMounts:
             - name: schema-mapping
               mountPath: /datacommons/mapping
+              readOnly: true
             - name: blocklist-svg
               mountPath: /datacommons/svg
+              readOnly: true
             - name: dynamic-config
               mountPath: /dynamic-config
+              readOnly: true
             - name: static-bt-config-volume
               mountPath: /static-config
               readOnly: true
             - name: feature-flags
               mountPath: /datacommons/flags
               readOnly: true
+            - name: mixer-tmp
+              mountPath: /tmp
           env:
+            - name: HOME
+              value: /tmp
             - name: HOST_PROJECT
               valueFrom:
                 configMapKeyRef:
@@ -266,6 +290,18 @@ spec:
                   name: {{ include "mixer.fullname" $ }}-store-config
                   key: redis_info.yaml
                   optional: true
+          {{- if $.Values.mixer.redis.authSecretName }}
+            - name: REDIS_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $.Values.mixer.redis.authSecretName }}
+                  key: password
+            - name: REDIS_CA_CERT
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $.Values.mixer.redis.authSecretName }}
+                  key: ca_cert
+          {{- end }}
           {{- end }}
             - name: MIXER_HASH
               valueFrom:
@@ -306,73 +342,12 @@ spec:
             periodSeconds: 10
             initialDelaySeconds: 60
             timeoutSeconds: 10
-      {{- if $group.enableEmbeddingsSidecar }}
-        - name: embeddings
-          image: "{{ $.Values.embeddingsSidecar.image.repository }}:{{ default "latest" $.Values.embeddingsSidecar.image.tag }}"
-          imagePullPolicy: {{ $.Values.embeddingsSidecar.image.pullPolicy }}
-          resources:
-            limits:
-              memory: {{ $.Values.embeddingsSidecar.memory }}
-              cpu: {{ $.Values.embeddingsSidecar.cpuLimit }}
-            requests:
-              memory: {{ $.Values.embeddingsSidecar.memory }}
-              cpu: {{ $.Values.embeddingsSidecar.cpuRequest }}
-          env:
-            - name: NUM_WORKERS
-              value: {{ $.Values.embeddingsSidecar.workers | quote }}
-            - name: ADDITIONAL_CATALOG_PATH
-              # Required to tell the app to load the catalog baked into the image at this path.
-              value: "/workspace/catalog.yaml"
-          ports:
-            - containerPort: {{ $.Values.embeddingsSidecar.port }}
-          # --- 1. THE STARTUP PROBE (The "Patience" Phase) ---
-          # Job: Give the container time to download embedding files and load models.
-          # Rule: While this is running, Liveness and Readiness probes are DISABLED.
-          startupProbe:
-            httpGet:
-              path: /healthz
-              port: {{ $.Values.embeddingsSidecar.port }}
-            # Calculation: failureThreshold * periodSeconds = Total time allowed for startup.
-            # 30 tries * 10s = 300 seconds (5 minutes) total grace period.
-            failureThreshold: 30
-            periodSeconds: 10
-            # How long to wait for the health check response itself.
-            timeoutSeconds: 5
-          # --- 2. THE READINESS PROBE (The "Traffic" Gatekeeper) ---
-          # Job: Determines if the Pod is healthy enough to handle user requests right now.
-          # Failure: If this fails, GKE removes the Pod from the Load Balancer/Service.
-          # Recovery: If it starts passing again, traffic resumes automatically. No restart.
-          readinessProbe:
-            httpGet:
-              path: /healthz
-              port: {{ $.Values.embeddingsSidecar.port }}
-            # Check every 10s. If the server is too bogged down by heavy embedding 
-            # computations to respond in 5s, stop sending traffic to avoid user timeouts.
-            periodSeconds: 10
-            failureThreshold: 3 # If it fails 3 times in a row, mark the Pod as "Not Ready."
-            # How long to wait for the health check response itself.
-            timeoutSeconds: 5
-          # --- 3. THE LIVENESS PROBE (The "Self-Healing" Kill-Switch) ---
-          # Job: Detects if the process has deadlocked or frozen (e.g., Python GIL hang).
-          # Failure: If this fails, GKE KILLS the container and starts a fresh one.
-          # Note: Only starts after the startupProbe succeeds.
-          livenessProbe:
-            httpGet:
-              path: /healthz
-              port: {{ $.Values.embeddingsSidecar.port }}
-            # Checked less frequently than readiness (every 20s) to save resources.
-            periodSeconds: 20
-            # If it fails 3 times (1 minute of silence), GKE will trigger a Pod restart.
-            failureThreshold: 3
-            # If the process is so broken it can't respond to a ping in 5s, it's a "zombie."
-            timeoutSeconds: 5
-          volumeMounts:
-            - name: embeddings-config
-              mountPath: /datacommons/nl
-      {{- end }}
         - name: esp
           image:  "{{ $.Values.esp.image.repository }}{{- if $.Values.esp.image.tag -}}:{{ $.Values.esp.image.tag }}{{- end }}"
           imagePullPolicy: {{ $.Values.esp.image.pullPolicy }}
+          {{- if and $.Values.securityContext $.Values.securityContext.enabled }}
+          {{- include "mixer.containerSecurityContext" (dict "uid" 65532 "gid" 65532) | nindent 10 }}
+          {{- end }}
           {{- $espResources := $group.espResources | default dict }}
           resources:
             limits:
@@ -388,6 +363,10 @@ spec:
           volumeMounts:
             - mountPath: /etc/espv2_config
               name: service-config-volume
+              readOnly: true
+            # ESPv2 startproxy writes the generated Envoy bootstrap JSON to /tmp.
+            - mountPath: /tmp
+              name: esp-tmp
           args:
             - --listener_port=8081
             - --backend=grpc://127.0.0.1:12345

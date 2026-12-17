@@ -49,8 +49,8 @@ const (
 	ResolveResolverIndicator = "indicator"
 	// ResolveResolverTopic is the resolver name for explicit topic tree navigation.
 	ResolveResolverTopic = "topic"
-	// ResolveResolverNonPlace is the resolver name for non-place entity resolution.
-	ResolveResolverNonPlace = "non_place"
+	// ResolveResolverEntity is the resolver name for entity resolution.
+	ResolveResolverEntity = "entity"
 	// ResolveResolverType is the resolver name for type resolution.
 	ResolveResolverType = "type"
 
@@ -70,7 +70,7 @@ var validResolveResolvers = []string{
 	ResolveResolverIndicator,
 	ResolveResolverPlace,
 	ResolveResolverTopic,
-	ResolveResolverNonPlace,
+	ResolveResolverEntity,
 	ResolveResolverType,
 }
 
@@ -373,17 +373,17 @@ func ValidateAndParseResolveInputs(in *pbv2.ResolveRequest) (*NormalizedResolveR
 			// Explicit topic tree navigation accepts default property expressions or topic dcids directly.
 			// No property restrictions needed; force to default property.
 			inProp, outProp, typeOfValues, _ = parseResolvePropertyExpression(ResolveDefaultPropertyExpression)
-		case ResolveResolverNonPlace:
-			// Non-place entity resolution only supports description as inArc.
+		case ResolveResolverEntity:
+			// Entity resolution only supports description as inArc.
 			if inProp != DescriptionProperty {
 				validationErrors = append(validationErrors, fmt.Sprintf(
-					"Invalid 'property' expression: non_place resolution only supports '%s' as input property",
+					"Invalid 'property' expression: entity resolution only supports '%s' as input property",
 					DescriptionProperty))
 			}
-			// Non-place entity resolution only supports dcid as outArc.
+			// Entity resolution only supports dcid as outArc.
 			if outProp != DcidProperty {
 				validationErrors = append(validationErrors, fmt.Sprintf(
-					"Invalid 'property' expression: non_place resolution only supports '%s' as output property",
+					"Invalid 'property' expression: entity resolution only supports '%s' as output property",
 					DcidProperty))
 			}
 		case ResolveResolverType:

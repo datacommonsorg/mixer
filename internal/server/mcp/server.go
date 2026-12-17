@@ -125,7 +125,12 @@ func (s *DcMcpServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 
 	ctx := withSurfaceMetadata(r.Context(), surface)
-	inst.httpServer.ServeHTTP(w, r.WithContext(ctx))
+	req := r.WithContext(ctx)
+	if r.Method == http.MethodPost {
+		servePostWithBodyLimit(w, req, maxMCPRequestBodyBytes, inst.httpServer)
+		return
+	}
+	inst.httpServer.ServeHTTP(w, req)
 }
 
 // newVersionInstance constructs an isolated MCPServer and StreamableHTTPServer for a single VersionSpec.

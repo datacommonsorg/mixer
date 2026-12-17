@@ -218,7 +218,7 @@ func TestValidateAndParseResolveInputs(t *testing.T) {
 				Resolver: "invalid",
 			},
 			wantErr:    true,
-			wantErrMsg: "Invalid inputs in request. Invalid 'resolver': valid values are 'indicator', 'place', 'topic', 'non_place', 'type'",
+			wantErrMsg: "Invalid inputs in request. Invalid 'resolver': valid values are 'indicator', 'place', 'topic', 'entity', 'type'",
 		},
 		{
 			desc: "invalid target and resolver",
@@ -227,7 +227,7 @@ func TestValidateAndParseResolveInputs(t *testing.T) {
 				Resolver: "invalid_resolver",
 			},
 			wantErr:    true,
-			wantErrMsg: "Invalid inputs in request. Invalid 'target': valid values are 'custom_only', 'base_only', 'base_and_custom'. Invalid 'resolver': valid values are 'indicator', 'place', 'topic', 'non_place', 'type'",
+			wantErrMsg: "Invalid inputs in request. Invalid 'target': valid values are 'custom_only', 'base_only', 'base_and_custom'. Invalid 'resolver': valid values are 'indicator', 'place', 'topic', 'entity', 'type'",
 		},
 		{
 			desc: "invalid property expression",
@@ -253,14 +253,14 @@ func TestValidateAndParseResolveInputs(t *testing.T) {
 			wantTypeOfValues: nil,
 		},
 		{
-			desc: "valid non_place resolver",
+			desc: "valid entity resolver",
 			in: &pbv2.ResolveRequest{
-				Resolver: ResolveResolverNonPlace,
+				Resolver: ResolveResolverEntity,
 				Property: "<-description{typeOf:ElementarySchool}->dcid",
 			},
 			wantReq: &pbv2.ResolveRequest{
 				Target:   ResolveTargetBaseAndCustom,
-				Resolver: ResolveResolverNonPlace,
+				Resolver: ResolveResolverEntity,
 				Property: "<-description{typeOf:ElementarySchool}->dcid",
 			},
 			wantInProp:       "description",

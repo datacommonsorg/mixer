@@ -1,5 +1,15 @@
+# Overrides for standalone Mixer (datcom-mixer-autopush).
+# Base defaults come from deploy/helm_charts/mixer/values.yaml.
+#
+# Website's bundled Mixer overrides are independent and configured at
+# deploy/helm_charts/envs/website_mixer_autopush.yaml.
+
+# ----------------------------------------------------------------------------
+# Read by website's scripts/deploy_cloud_esp.sh and tools/clearcache/run.sh
+# via yq (not used by Helm templates).
 project: datcom-mixer-autopush
 cluster_prefix: mixer
+# ----------------------------------------------------------------------------
 
 # Helm config
 mixer:
@@ -11,25 +21,26 @@ mixer:
   cluster_prefix: mixer
   redis:
     enabled: true
+    authSecretName: "mixer-redis-auth"
     configFile: |
       instances:
         - region: "us-central1"
-          host: "10.244.163.180"
-          port: "6379"
+          host: "10.130.144.188"
+          port: "6378"
   enableOtlp: true
   enableMcpPreview: true
 
 ingress:
   enabled: true
   name: mixer-ingress-autopush
+  securityPolicy: "mixer-cloud-armor-backend-ddos-policy"
   annotations:
     {
       ingress.gcp.kubernetes.io/pre-shared-cert: "mixer-certificate,multi-domain-2026",
+      kubernetes.io/ingress.allow-http: "false",
     }
 
-# TODO(/v2/resolve cleanup): Remove this once /v2/resolve always requires an api key.
 esp:
-  v2_resolve_allow_unregistered: false
   transcodingIgnoreUnknownQueryParameters: true
   transcodingQueryParametersDisableUnescapePlus: false
 
@@ -52,9 +63,3 @@ serviceGroups:
     replicas: 20
   default:
     replicas: 10
-
-embeddingsSidecar:
-  env:
-    vertex_ai_models:
-      uae-large-v1-model:
-        prediction_endpoint_id: "8110162693219942400"

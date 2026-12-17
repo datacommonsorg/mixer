@@ -1,14 +1,22 @@
 project_id: datcom-apigee-dev
+# No debug_mask: the debug mask API rejects the INTERMEDIATE dev environment.
 proxies:
   - name: api
     policies:
       - add-cors
       - copy-key-param-to-header
+      - set-is-public-endpoint
+      - verify-oauth-jwt
+      - reject-invalid-oauth-token
+      - rewrite-oauth-unauthorized
+      - rewrite-oauth-unavailable
+      - serve-oauth-protected-resource
       - verify-api-key-in-header
       - rewrite-missing-key-message
       - rewrite-missing-allow-header-error
       - enforce-quota-limit
       - rewrite-quota-exceeded-message
+      - mcp-spike-arrest
       - set-southbound-key
       - strip-api-key-header-and-params
       - block-internal-only-endpoints
@@ -19,12 +27,3 @@ proxies:
       - api
     target_endpoints:
       - api
-  - name: nl
-    policies:
-      - copy-key-param-to-header
-      - verify-api-key-in-header
-      - strip-api-key-header-and-params
-    proxy_endpoints:
-      - nl
-    target_endpoints:
-      - nl

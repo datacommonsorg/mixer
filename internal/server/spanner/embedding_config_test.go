@@ -111,15 +111,15 @@ func TestReadSpannerSearchConfig(t *testing.T) {
 		t.Errorf("Expected IncludedTypes=[StatisticalVariable, Topic], got %v", indicatorCfg.IncludedTypes)
 	}
 
-	nonPlaceCfg, ok := cfg.SearchConfigs["non_place"]
+	entityCfg, ok := cfg.SearchConfigs["entity"]
 	if !ok {
-		t.Fatalf("Expected SearchConfig for key non_place")
+		t.Fatalf("Expected SearchConfig for key entity")
 	}
-	if nonPlaceCfg.EmbeddingLabel != "non_place_entity_experimental_embedding" {
-		t.Errorf("Expected EmbeddingLabel=non_place_entity_experimental_embedding, got %s", nonPlaceCfg.EmbeddingLabel)
+	if entityCfg.EmbeddingLabel != "entity_embedding" {
+		t.Errorf("Expected EmbeddingLabel=entity_embedding, got %s", entityCfg.EmbeddingLabel)
 	}
-	if len(nonPlaceCfg.ExcludedTypes) != 2 || nonPlaceCfg.ExcludedTypes[0] != "StatisticalVariable" || nonPlaceCfg.ExcludedTypes[1] != "Topic" {
-		t.Errorf("Expected ExcludedTypes=[StatisticalVariable, Topic], got %v", nonPlaceCfg.ExcludedTypes)
+	if len(entityCfg.ExcludedTypes) != 2 || entityCfg.ExcludedTypes[0] != "StatisticalVariable" || entityCfg.ExcludedTypes[1] != "Topic" {
+		t.Errorf("Expected ExcludedTypes=[StatisticalVariable, Topic], got %v", entityCfg.ExcludedTypes)
 	}
 
 	typeCfg, ok := cfg.SearchConfigs["type"]
@@ -154,8 +154,8 @@ func TestReadSpannerSearchConfig_DCPDefault(t *testing.T) {
 	if indicatorSc.EmbeddingLabel != "base_text_embedding" {
 		t.Errorf("Expected EmbeddingLabel=base_text_embedding, got %s", indicatorSc.EmbeddingLabel)
 	}
-	if _, ok := cfg.SearchConfigs["non_place"]; !ok {
-		t.Errorf("Expected SearchConfig key for non_place")
+	if _, ok := cfg.SearchConfigs["entity"]; !ok {
+		t.Errorf("Expected SearchConfig key for entity")
 	}
 	if _, ok := cfg.SearchConfigs["type"]; !ok {
 		t.Errorf("Expected SearchConfig key for type")
@@ -193,5 +193,3 @@ func TestNewSpannerDataSource_SearchConfigPath(t *testing.T) {
 		t.Errorf("Expected EmbeddingLabel=base_text_embedding, got %v", sc)
 	}
 }
-
-

@@ -21,12 +21,11 @@ const (
 	v2GetObservationsInstructionFile     = "tools/get_observations.md"
 )
 
-// V2Spec returns the VersionSpec for MCP v2, the entity-first tool surface under development.
+// V2Spec returns the VersionSpec for MCP v2, the entity-first tool surface.
 func V2Spec() VersionSpec {
 	return VersionSpec{
 		ID:    "v2",
-		Stage: StagePreview,
-		// Tools are added incrementally while v2 is in preview.
+		Stage: StageStable,
 		Tools: []ToolSpec{
 			newToolSpec("resolve_entities", v2ResolveEntitiesInstructionFile, (*McpTools).V2ResolveEntities),
 			newToolSpec("search_indicators", v2SearchIndicatorsInstructionFile, (*McpTools).V2SearchIndicators),

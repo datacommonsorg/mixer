@@ -23,3 +23,13 @@ import {
   # ID fetched with https://cloud.google.com/apigee/docs/reference/apis/apigee/rest/v1/organizations.instances.attachments/list
   id = "organizations/datcom-apigee/instances/us-central1/attachments/80ad933e-9cef-441a-876a-99d624ef3765"
 }
+
+import {
+  to = google_compute_target_http_proxy.apigee_http_proxy
+  id = var.apigee_http_proxy_name
+}
+
+import {
+  to = google_compute_backend_service.apigee_backend_service
+  id = var.apigee_backend_service_name
+}

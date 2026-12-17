@@ -99,11 +99,11 @@ flags:
 			wantErr: false,
 		},
 		{
-			// Flag files written for older binaries may still set the removed flag.
-			name: "removed multi entity schema flag is ignored",
+			// Flag files written for older binaries may still set removed flags.
+			name: "removed flag is ignored",
 			fileContent: `
 flags:
-  UseMultiEntitySchema: true
+  RemovedFlag: true
 `,
 			want:    expectedFlags(),
 			wantErr: false,
@@ -409,6 +409,17 @@ flags:
 			want: expectedFlags(func(f *Flags) {
 				f.UseSpannerGraph = true
 				f.UseMaterializedLinkedEdge = true
+			}),
+			wantErr: false,
+		},
+		{
+			name: "enable MCP v2",
+			fileContent: `
+flags:
+  EnableMcpV2: true
+`,
+			want: expectedFlags(func(f *Flags) {
+				f.EnableMcpV2 = true
 			}),
 			wantErr: false,
 		},

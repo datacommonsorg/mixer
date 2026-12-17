@@ -36,7 +36,7 @@ const (
 	StagePreview VersionStage = "preview"
 
 	// DefaultVersionID is the default MCP version backing the unversioned /mcp alias.
-	DefaultVersionID = "v1"
+	DefaultVersionID = "v2"
 	// previewRouteAlias is the URL route segment reserved for the preview alias (/mcp/preview).
 	previewRouteAlias = "preview"
 )

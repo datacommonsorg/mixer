@@ -2,9 +2,6 @@
 # NOTE: These defaults can be dynamically overridden by container environment variables configured in Terraform and applied via datacommonsorg/website:build/cdc_services/update_dcp_flags.py during container startup. 
 flags:
   UseSpannerGraph: true
-  UseMultiEntitySchema: true
   EnableSDMXDataApi: true
   EnableEmbeddingsResolver: false
-  EnableSpannerSearchEmbeddings: true
   UseNewIngestionHistorySchema: true
-  UseSpannerKeyValueStore: true

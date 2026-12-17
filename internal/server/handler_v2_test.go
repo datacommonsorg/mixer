@@ -492,23 +492,23 @@ func TestShouldRouteResolveToDispatcher(t *testing.T) {
 			wantErr:         true,
 		},
 
-		// Non-place resolver - always routes to Spanner when enabled, errors when disabled
+		// Entity resolver - always routes to Spanner when enabled, errors when disabled
 		{
-			desc:            "Non-place resolver with Spanner enabled -> route",
+			desc:            "Entity resolver with Spanner enabled -> route",
 			useSpannerGraph: true,
-			resolver:        resolve.ResolveResolverNonPlace,
+			resolver:        resolve.ResolveResolverEntity,
 			wantRoute:       true,
 		},
 		{
-			desc:                "Non-place resolver with Spanner enabled via feature flag -> route",
+			desc:                "Entity resolver with Spanner enabled via feature flag -> route",
 			useSpannerGraphFlag: true,
-			resolver:            resolve.ResolveResolverNonPlace,
+			resolver:            resolve.ResolveResolverEntity,
 			wantRoute:           true,
 		},
 		{
-			desc:            "Non-place resolver with Spanner disabled -> error",
+			desc:            "Entity resolver with Spanner disabled -> error",
 			useSpannerGraph: false,
-			resolver:        resolve.ResolveResolverNonPlace,
+			resolver:        resolve.ResolveResolverEntity,
 			wantErr:         true,
 		},
 

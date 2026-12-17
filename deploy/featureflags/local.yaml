@@ -1,6 +1,5 @@
 flags:
   EnableSDMXDataApi: true
   UseSpannerGraph: true
-  UseSpannerKeyValueStore: true
-  UseMultiEntitySchema: true
   UseMaterializedLinkedEdge: true
+  EnableMcpV2: true

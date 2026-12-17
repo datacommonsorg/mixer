@@ -63,8 +63,14 @@ type SearchConfig struct {
 	Limit                  int              `json:"limit" yaml:"limit"`
 	NumLeaves              int              `json:"num_leaves" yaml:"num_leaves"`
 	Threshold              float64          `json:"threshold" yaml:"threshold"`
-	IncludedTypes          []string         `json:"included_types" yaml:"included_types"`
-	ExcludedTypes          []string         `json:"excluded_types" yaml:"excluded_types"`
+	// IncludedTypes lists the node types stored under EmbeddingLabel. Used to validate
+	// caller typeOf filters and guard results; omitted from SQL when a request does not
+	// narrow below this set so Spanner can use the untyped NodeEmbeddingIndex ANN query.
+	// Typically mutually exclusive with ExcludedTypes.
+	IncludedTypes []string `json:"included_types" yaml:"included_types"`
+	// ExcludedTypes lists node types rejected for caller typeOf filters and filtered
+	// from results on this resolver. Typically mutually exclusive with IncludedTypes.
+	ExcludedTypes []string `json:"excluded_types" yaml:"excluded_types"`
 }
 
 // PostprocessingType defines post-processing steps applied to search results. Currently only have no prostprocessing setup.

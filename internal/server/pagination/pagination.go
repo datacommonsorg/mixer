@@ -32,6 +32,8 @@ const (
 	maxPaginationTokenBytes = 1024 * 1024
 	// maxRemotePaginationDepth bounds recursive nesting of RemotePaginationInfo.
 	maxRemotePaginationDepth = 5
+	// MaxSpannerOffset caps Spanner pagination offsets to bound linear OFFSET scans.
+	MaxSpannerOffset = 1_000_000
 )
 
 // Decode decodes a compressed token string into PaginationInfo.
@@ -112,8 +114,8 @@ func validatePagination(p *pbv2.Pagination) error {
 		}
 		switch info := dsi.GetDataSourceInfo().(type) {
 		case *pbv2.Pagination_DataSourceInfo_SpannerInfo:
-			if info.SpannerInfo == nil || info.SpannerInfo.GetOffset() < 0 {
-				return errors.New("spanner offset must be non-negative")
+			if err := validateSpannerInfo(info.SpannerInfo); err != nil {
+				return err
 			}
 		case *pbv2.Pagination_DataSourceInfo_BigtableInfo:
 			if info.BigtableInfo == nil {
@@ -127,6 +129,18 @@ func validatePagination(p *pbv2.Pagination) error {
 		default:
 			return errors.New("data source info must specify a valid source type")
 		}
+	}
+	return nil
+}
+
+// validateSpannerInfo verifies that Spanner pagination metadata is non-nil and
+// carries an offset within [0, MaxSpannerOffset].
+func validateSpannerInfo(info *pbv2.SpannerInfo) error {
+	if info == nil || info.GetOffset() < 0 {
+		return errors.New("spanner offset must be non-negative")
+	}
+	if info.GetOffset() > MaxSpannerOffset {
+		return fmt.Errorf("spanner offset exceeds maximum of %d", MaxSpannerOffset)
 	}
 	return nil
 }

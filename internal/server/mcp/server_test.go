@@ -53,7 +53,7 @@ func TestDocumentationHeaderHandling(t *testing.T) {
 			wantHealth: map[string]string{
 				"status":  "ok",
 				"service": "Data Commons MCP Server",
-				"version": "v1",
+				"version": "v2",
 				"gitHash": "dev-test-hash",
 			},
 		},
@@ -175,7 +175,6 @@ func TestToolsAndResourcesProtocol(t *testing.T) {
 	srv, err := NewDcMcpServer(context.Background(), &fakeAgentBackend{}, &ServerOptions{
 		SearchScope:    "base_and_custom",
 		DefaultVersion: DefaultVersionID,
-		EnablePreview:  true,
 	})
 	if err != nil {
 		t.Fatalf("NewDcMcpServer failed: %v", err)
@@ -183,127 +182,123 @@ func TestToolsAndResourcesProtocol(t *testing.T) {
 	ts := httptest.NewServer(srv)
 	defer ts.Close()
 
-	for _, routePath := range []string{"", "/v1"} {
-		t.Run("route_"+routePath, func(t *testing.T) {
-			endpoint := ts.URL + routePath
-			tests := []struct {
-				name   string
-				method string
-				params map[string]any
-				verify func(t *testing.T, respMap map[string]any)
-			}{
-				{
-					name:   "tools/list returns all 6 expected tools with normalized schemas and defaults",
-					method: "tools/list",
-					params: map[string]any{},
-					verify: func(t *testing.T, respMap map[string]any) {
-						resultObj := respMap["result"].(map[string]any)
-						rawTools := resultObj["tools"].([]any)
-						var gotToolNames []string
-						toolByName := make(map[string]map[string]any)
-						for _, item := range rawTools {
-							toolMap := item.(map[string]any)
-							name := toolMap["name"].(string)
-							gotToolNames = append(gotToolNames, name)
-							toolByName[name] = toolMap
+	endpoint := ts.URL + "/v1"
+	tests := []struct {
+		name   string
+		method string
+		params map[string]any
+		verify func(t *testing.T, respMap map[string]any)
+	}{
+		{
+			name:   "tools/list returns all 6 expected tools with normalized schemas and defaults",
+			method: "tools/list",
+			params: map[string]any{},
+			verify: func(t *testing.T, respMap map[string]any) {
+				resultObj := respMap["result"].(map[string]any)
+				rawTools := resultObj["tools"].([]any)
+				var gotToolNames []string
+				toolByName := make(map[string]map[string]any)
+				for _, item := range rawTools {
+					toolMap := item.(map[string]any)
+					name := toolMap["name"].(string)
+					gotToolNames = append(gotToolNames, name)
+					toolByName[name] = toolMap
 
-							if desc, _ := toolMap["description"].(string); strings.TrimSpace(desc) == "" {
-								t.Errorf("tool %s has empty description", name)
-							}
-							wantAnnotations := map[string]any{"readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": true}
-							if diff := cmp.Diff(wantAnnotations, toolMap["annotations"]); diff != "" {
-								t.Errorf("tool %s annotations diff (-want +got):\n%s", name, diff)
-							}
+					if desc, _ := toolMap["description"].(string); strings.TrimSpace(desc) == "" {
+						t.Errorf("tool %s has empty description", name)
+					}
+					wantAnnotations := map[string]any{"readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": true}
+					if diff := cmp.Diff(wantAnnotations, toolMap["annotations"]); diff != "" {
+						t.Errorf("tool %s annotations diff (-want +got):\n%s", name, diff)
+					}
 
-							// Ensure every property's "type" is a single string (e.g. "array") rather than a list (e.g. ["null", "array"]).
-							schema := toolMap["inputSchema"].(map[string]any)
-							props := schema["properties"].(map[string]any)
-							for propName, rawProp := range props {
-								propMap := rawProp.(map[string]any)
-								if _, isString := propMap["type"].(string); !isString {
-									t.Errorf("tool %s property %s has non-string type: %#v", name, propName, propMap["type"])
-								}
-							}
+					// Ensure every property's "type" is a single string (e.g. "array") rather than a list (e.g. ["null", "array"]).
+					schema := toolMap["inputSchema"].(map[string]any)
+					props := schema["properties"].(map[string]any)
+					for propName, rawProp := range props {
+						propMap := rawProp.(map[string]any)
+						if _, isString := propMap["type"].(string); !isString {
+							t.Errorf("tool %s property %s has non-string type: %#v", name, propName, propMap["type"])
 						}
-						slices.Sort(gotToolNames)
-						wantToolNames := []string{
-							"get_child_observations",
-							"get_multi_entity_observations",
-							"get_observations",
-							"get_variable_metadata",
-							"search_child_indicators",
-							"search_indicators",
-						}
-						if diff := cmp.Diff(wantToolNames, gotToolNames); diff != "" {
-							t.Errorf("tools/list names diff (-want +got):\n%s", diff)
-						}
+					}
+				}
+				slices.Sort(gotToolNames)
+				wantToolNames := []string{
+					"get_child_observations",
+					"get_multi_entity_observations",
+					"get_observations",
+					"get_variable_metadata",
+					"search_child_indicators",
+					"search_indicators",
+				}
+				if diff := cmp.Diff(wantToolNames, gotToolNames); diff != "" {
+					t.Errorf("tools/list names diff (-want +got):\n%s", diff)
+				}
 
-						searchProps := toolByName["search_indicators"]["inputSchema"].(map[string]any)["properties"].(map[string]any)
-						if gotLimitDefault := searchProps["per_search_limit"].(map[string]any)["default"]; gotLimitDefault != float64(10) {
-							t.Errorf("search_indicators per_search_limit default = %v, want 10", gotLimitDefault)
-						}
-						if gotTopicsDefault := searchProps["include_topics"].(map[string]any)["default"]; gotTopicsDefault != true {
-							t.Errorf("search_indicators include_topics default = %v, want true", gotTopicsDefault)
-						}
+				searchProps := toolByName["search_indicators"]["inputSchema"].(map[string]any)["properties"].(map[string]any)
+				if gotLimitDefault := searchProps["per_search_limit"].(map[string]any)["default"]; gotLimitDefault != float64(10) {
+					t.Errorf("search_indicators per_search_limit default = %v, want 10", gotLimitDefault)
+				}
+				if gotTopicsDefault := searchProps["include_topics"].(map[string]any)["default"]; gotTopicsDefault != true {
+					t.Errorf("search_indicators include_topics default = %v, want true", gotTopicsDefault)
+				}
 
-						obsProps := toolByName["get_observations"]["inputSchema"].(map[string]any)["properties"].(map[string]any)
-						if gotDateDefault := obsProps["date"].(map[string]any)["default"]; gotDateDefault != "latest" {
-							t.Errorf("get_observations date default = %v, want \"latest\"", gotDateDefault)
-						}
-					},
-				},
-				{
-					name:   "resources/list returns SKILL.md for all 3 skills",
-					method: "resources/list",
-					params: map[string]any{},
-					verify: func(t *testing.T, respMap map[string]any) {
-						resResult := respMap["result"].(map[string]any)
-						rawResources := resResult["resources"].([]any)
-						var gotResourceURIs []string
-						for _, item := range rawResources {
-							resMap := item.(map[string]any)
-							gotResourceURIs = append(gotResourceURIs, resMap["uri"].(string))
-						}
-						slices.Sort(gotResourceURIs)
-						wantResourceURIs := []string{
-							"skill://data-commons-child-places-researcher/SKILL.md",
-							"skill://data-commons-multi-entity-researcher/SKILL.md",
-							"skill://data-commons-researcher/SKILL.md",
-						}
-						if diff := cmp.Diff(wantResourceURIs, gotResourceURIs); diff != "" {
-							t.Errorf("resources/list URIs diff (-want +got):\n%s", diff)
-						}
-					},
-				},
-				{
-					name:   "resources/read returns SKILL.md content",
-					method: "resources/read",
-					params: map[string]any{"uri": "skill://data-commons-researcher/SKILL.md"},
-					verify: func(t *testing.T, respMap map[string]any) {
-						readResult := respMap["result"].(map[string]any)
-						contents := readResult["contents"].([]any)
-						if len(contents) != 1 {
-							t.Fatalf("resources/read contents len = %d, want 1", len(contents))
-						}
-						contentItem := contents[0].(map[string]any)
-						if !strings.Contains(contentItem["text"].(string), "data-commons-researcher") {
-							t.Errorf("unexpected SKILL.md content: %v", contentItem["text"])
-						}
-					},
-				},
-			}
+				obsProps := toolByName["get_observations"]["inputSchema"].(map[string]any)["properties"].(map[string]any)
+				if gotDateDefault := obsProps["date"].(map[string]any)["default"]; gotDateDefault != "latest" {
+					t.Errorf("get_observations date default = %v, want \"latest\"", gotDateDefault)
+				}
+			},
+		},
+		{
+			name:   "resources/list returns SKILL.md for all 3 skills",
+			method: "resources/list",
+			params: map[string]any{},
+			verify: func(t *testing.T, respMap map[string]any) {
+				resResult := respMap["result"].(map[string]any)
+				rawResources := resResult["resources"].([]any)
+				var gotResourceURIs []string
+				for _, item := range rawResources {
+					resMap := item.(map[string]any)
+					gotResourceURIs = append(gotResourceURIs, resMap["uri"].(string))
+				}
+				slices.Sort(gotResourceURIs)
+				wantResourceURIs := []string{
+					"skill://data-commons-child-places-researcher/SKILL.md",
+					"skill://data-commons-multi-entity-researcher/SKILL.md",
+					"skill://data-commons-researcher/SKILL.md",
+				}
+				if diff := cmp.Diff(wantResourceURIs, gotResourceURIs); diff != "" {
+					t.Errorf("resources/list URIs diff (-want +got):\n%s", diff)
+				}
+			},
+		},
+		{
+			name:   "resources/read returns SKILL.md content",
+			method: "resources/read",
+			params: map[string]any{"uri": "skill://data-commons-researcher/SKILL.md"},
+			verify: func(t *testing.T, respMap map[string]any) {
+				readResult := respMap["result"].(map[string]any)
+				contents := readResult["contents"].([]any)
+				if len(contents) != 1 {
+					t.Fatalf("resources/read contents len = %d, want 1", len(contents))
+				}
+				contentItem := contents[0].(map[string]any)
+				if !strings.Contains(contentItem["text"].(string), "data-commons-researcher") {
+					t.Errorf("unexpected SKILL.md content: %v", contentItem["text"])
+				}
+			},
+		},
+	}
 
-			for i, tc := range tests {
-				t.Run(tc.name, func(t *testing.T) {
-					respMap := sendJSONRPC(t, endpoint, "", map[string]any{
-						"jsonrpc": "2.0",
-						"id":      i + 10,
-						"method":  tc.method,
-						"params":  tc.params,
-					})
-					tc.verify(t, respMap)
-				})
-			}
+	for i, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			respMap := sendJSONRPC(t, endpoint, "", map[string]any{
+				"jsonrpc": "2.0",
+				"id":      i + 10,
+				"method":  tc.method,
+				"params":  tc.params,
+			})
+			tc.verify(t, respMap)
 		})
 	}
 }
@@ -319,13 +314,13 @@ func TestVersionRegistryValidation(t *testing.T) {
 		{
 			name:           "valid AllVersions registry with preview disabled",
 			versions:       AllVersions(),
-			defaultVersion: "v1",
+			defaultVersion: DefaultVersionID,
 			enablePreview:  false,
 		},
 		{
 			name:           "valid AllVersions registry with preview enabled",
 			versions:       AllVersions(),
-			defaultVersion: "v1",
+			defaultVersion: DefaultVersionID,
 			enablePreview:  true,
 		},
 		{
@@ -419,8 +414,11 @@ func TestVersionRegistryValidation(t *testing.T) {
 			wantErrSubstr:  `default MCP version "v2" is not an active mounted version`,
 		},
 		{
-			name:           "default version pointing to preview version fails when preview enabled",
-			versions:       AllVersions(),
+			name: "default version pointing to preview version fails when preview enabled",
+			versions: []VersionSpec{
+				{ID: "v1", Stage: StageStable},
+				{ID: "v2", Stage: StagePreview},
+			},
 			defaultVersion: "v2",
 			enablePreview:  true,
 			wantErrSubstr:  `default MCP version "v2" is not an active mounted version`,
@@ -467,6 +465,7 @@ func TestVersionRoutingAndSurfacePropagation(t *testing.T) {
 	tests := []struct {
 		name            string
 		versions        []VersionSpec
+		defaultVersion  string
 		enablePreview   bool
 		path            string
 		wantGetStatus   int
@@ -475,8 +474,9 @@ func TestVersionRoutingAndSurfacePropagation(t *testing.T) {
 		wantCallSurface string
 	}{
 		{
-			name:            "default /mcp alias routes to v1 with mcp-default surface",
+			name:            "default /mcp alias routes to configured v1 default with mcp-default surface",
 			versions:        versionsWithV2Preview,
+			defaultVersion:  "v1",
 			enablePreview:   false,
 			path:            "/",
 			wantGetStatus:   http.StatusOK,
@@ -487,6 +487,7 @@ func TestVersionRoutingAndSurfacePropagation(t *testing.T) {
 		{
 			name:            "explicit /mcp/v1 routes to v1 with mcp-v1 surface",
 			versions:        versionsWithV2Preview,
+			defaultVersion:  "v1",
 			enablePreview:   false,
 			path:            "/v1",
 			wantGetStatus:   http.StatusOK,
@@ -495,22 +496,25 @@ func TestVersionRoutingAndSurfacePropagation(t *testing.T) {
 			wantCallSurface: "mcp-v1",
 		},
 		{
-			name:          "/mcp/preview returns 404 when preview is disabled",
-			versions:      versionsWithV2Preview,
-			enablePreview: false,
-			path:          "/preview",
-			wantGetStatus: http.StatusNotFound,
+			name:           "/mcp/preview returns 404 when preview is disabled",
+			versions:       versionsWithV2Preview,
+			defaultVersion: "v1",
+			enablePreview:  false,
+			path:           "/preview",
+			wantGetStatus:  http.StatusNotFound,
 		},
 		{
-			name:          "preview-stage /mcp/v2 returns 404 when preview is disabled",
-			versions:      versionsWithV2Preview,
-			enablePreview: false,
-			path:          "/v2",
-			wantGetStatus: http.StatusNotFound,
+			name:           "preview-stage /mcp/v2 returns 404 when preview is disabled",
+			versions:       versionsWithV2Preview,
+			defaultVersion: "v1",
+			enablePreview:  false,
+			path:           "/v2",
+			wantGetStatus:  http.StatusNotFound,
 		},
 		{
 			name:            "/mcp/preview aliases StagePreview v2 when preview is enabled",
 			versions:        versionsWithV2Preview,
+			defaultVersion:  "v1",
 			enablePreview:   true,
 			path:            "/preview",
 			wantGetStatus:   http.StatusOK,
@@ -519,8 +523,17 @@ func TestVersionRoutingAndSurfacePropagation(t *testing.T) {
 			wantCallSurface: "mcp-preview",
 		},
 		{
+			name:           "preview-stage /mcp/v2 returns 404 even when preview is enabled",
+			versions:       versionsWithV2Preview,
+			defaultVersion: "v1",
+			enablePreview:  true,
+			path:           "/v2",
+			wantGetStatus:  http.StatusNotFound,
+		},
+		{
 			name:            "/mcp/preview falls back to latest StageStable v1 when no StagePreview version exists",
 			versions:        []VersionSpec{V1Spec()},
+			defaultVersion:  "v1",
 			enablePreview:   true,
 			path:            "/preview",
 			wantGetStatus:   http.StatusOK,
@@ -529,8 +542,42 @@ func TestVersionRoutingAndSurfacePropagation(t *testing.T) {
 			wantCallSurface: "mcp-preview",
 		},
 		{
-			name:            "/mcp/preview serves registered V2Spec when preview is enabled",
+			name:            "default /mcp alias serves registered V2Spec with mcp-default surface",
 			versions:        AllVersions(),
+			defaultVersion:  DefaultVersionID,
+			enablePreview:   false,
+			path:            "/",
+			wantGetStatus:   http.StatusOK,
+			wantVersion:     "v2",
+			wantToolCount:   len(V2Spec().Tools),
+			wantCallSurface: "mcp-default",
+		},
+		{
+			name:            "explicit /mcp/v2 serves registered V2Spec with mcp-v2 surface",
+			versions:        AllVersions(),
+			defaultVersion:  DefaultVersionID,
+			enablePreview:   false,
+			path:            "/v2",
+			wantGetStatus:   http.StatusOK,
+			wantVersion:     "v2",
+			wantToolCount:   len(V2Spec().Tools),
+			wantCallSurface: "mcp-v2",
+		},
+		{
+			name:            "explicit /mcp/v1 serves registered V1Spec with mcp-v1 surface",
+			versions:        AllVersions(),
+			defaultVersion:  DefaultVersionID,
+			enablePreview:   false,
+			path:            "/v1",
+			wantGetStatus:   http.StatusOK,
+			wantVersion:     "v1",
+			wantToolCount:   len(V1Spec().Tools),
+			wantCallSurface: "mcp-v1",
+		},
+		{
+			name:            "/mcp/preview falls back to registered V2Spec when preview is enabled",
+			versions:        AllVersions(),
+			defaultVersion:  DefaultVersionID,
 			enablePreview:   true,
 			path:            "/preview",
 			wantGetStatus:   http.StatusOK,
@@ -539,25 +586,28 @@ func TestVersionRoutingAndSurfacePropagation(t *testing.T) {
 			wantCallSurface: "mcp-preview",
 		},
 		{
-			name:          "registered V2Spec is not mounted at /mcp/v2 while in preview",
-			versions:      AllVersions(),
-			enablePreview: true,
-			path:          "/v2",
-			wantGetStatus: http.StatusNotFound,
+			name:           "/mcp/preview returns 404 for AllVersions when preview is disabled",
+			versions:       AllVersions(),
+			defaultVersion: DefaultVersionID,
+			enablePreview:  false,
+			path:           "/preview",
+			wantGetStatus:  http.StatusNotFound,
 		},
 		{
-			name:          "unknown version /mcp/v99 returns 404",
-			versions:      versionsWithV2Preview,
-			enablePreview: true,
-			path:          "/v99",
-			wantGetStatus: http.StatusNotFound,
+			name:           "unknown version /mcp/v99 returns 404",
+			versions:       versionsWithV2Preview,
+			defaultVersion: "v1",
+			enablePreview:  true,
+			path:           "/v99",
+			wantGetStatus:  http.StatusNotFound,
 		},
 		{
-			name:          "nested path /mcp/v1/extra returns 404",
-			versions:      versionsWithV2Preview,
-			enablePreview: true,
-			path:          "/v1/extra",
-			wantGetStatus: http.StatusNotFound,
+			name:           "nested path /mcp/v1/extra returns 404",
+			versions:       versionsWithV2Preview,
+			defaultVersion: "v1",
+			enablePreview:  true,
+			path:           "/v1/extra",
+			wantGetStatus:  http.StatusNotFound,
 		},
 	}
 
@@ -568,7 +618,7 @@ func TestVersionRoutingAndSurfacePropagation(t *testing.T) {
 				context.Background(),
 				backend,
 				&ServerOptions{
-					DefaultVersion: "v1",
+					DefaultVersion: tc.defaultVersion,
 					EnablePreview:  tc.enablePreview,
 					Versions:       tc.versions,
 				},
@@ -631,17 +681,15 @@ func TestVersionRoutingAndSurfacePropagation(t *testing.T) {
 	}
 }
 
-func TestV2PreviewSurface(t *testing.T) {
+func TestV2Surface(t *testing.T) {
 	srv, err := NewDcMcpServer(context.Background(), &fakeAgentBackend{}, &ServerOptions{
-		DefaultVersion: DefaultVersionID,
-		EnablePreview:  true,
+		DefaultVersion: "v2",
 	})
 	if err != nil {
 		t.Fatalf("NewDcMcpServer failed: %v", err)
 	}
 	ts := httptest.NewServer(srv)
 	defer ts.Close()
-	endpoint := ts.URL + "/preview"
 
 	v2ServerMD, err := instructionsFS.ReadFile("instructions/v2/server.md")
 	if err != nil {
@@ -698,37 +746,41 @@ func TestV2PreviewSurface(t *testing.T) {
 		},
 	}
 
-	for i, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			respMap := sendJSONRPC(t, endpoint, tc.docHeader, map[string]any{
-				"jsonrpc": "2.0",
-				"id":      i + 1,
-				"method":  tc.method,
-				"params":  tc.params,
-			})
-			resObj, ok := respMap["result"].(map[string]any)
-			if !ok {
-				t.Fatalf("expected JSON-RPC result object, got: %+v", respMap)
-			}
-			got := resObj[tc.resultKey]
-			if tc.transform != nil {
-				got = tc.transform(got)
-			}
-			if diff := cmp.Diff(tc.want, got); diff != "" {
-				t.Errorf("%s result.%s diff (-want +got):\n%s", tc.method, tc.resultKey, diff)
+	for _, routePath := range []string{"", "/v2"} {
+		t.Run("route_"+routePath, func(t *testing.T) {
+			endpoint := ts.URL + routePath
+			for i, tc := range tests {
+				t.Run(tc.name, func(t *testing.T) {
+					respMap := sendJSONRPC(t, endpoint, tc.docHeader, map[string]any{
+						"jsonrpc": "2.0",
+						"id":      i + 1,
+						"method":  tc.method,
+						"params":  tc.params,
+					})
+					resObj, ok := respMap["result"].(map[string]any)
+					if !ok {
+						t.Fatalf("expected JSON-RPC result object, got: %+v", respMap)
+					}
+					got := resObj[tc.resultKey]
+					if tc.transform != nil {
+						got = tc.transform(got)
+					}
+					if diff := cmp.Diff(tc.want, got); diff != "" {
+						t.Errorf("%s result.%s diff (-want +got):\n%s", tc.method, tc.resultKey, diff)
+					}
+				})
 			}
 		})
 	}
 }
 
-func TestV2PreviewResolveEntitiesCall(t *testing.T) {
+func TestV2ResolveEntitiesCall(t *testing.T) {
 	backend := &fakeAgentBackend{v2ResolveResp: &agent.V2ResolveEntitiesResponse{ResolvedEntities: &agent.Table{
 		Columns: []string{"query", "dcid", "name", "types"},
 		Rows:    [][]any{{"California", "geoId/06", "California", []string{"State"}}},
 	}}}
 	srv, err := NewDcMcpServer(context.Background(), backend, &ServerOptions{
 		DefaultVersion: DefaultVersionID,
-		EnablePreview:  true,
 	})
 	if err != nil {
 		t.Fatalf("NewDcMcpServer failed: %v", err)
@@ -736,7 +788,7 @@ func TestV2PreviewResolveEntitiesCall(t *testing.T) {
 	ts := httptest.NewServer(srv)
 	defer ts.Close()
 
-	respMap := sendJSONRPC(t, ts.URL+"/preview", "", map[string]any{
+	respMap := sendJSONRPC(t, ts.URL+"/v2", "", map[string]any{
 		"jsonrpc": "2.0",
 		"id":      1,
 		"method":  "tools/call",
@@ -764,8 +816,8 @@ func TestV2PreviewResolveEntitiesCall(t *testing.T) {
 	if diff := cmp.Diff(wantStructured, textJSON); diff != "" {
 		t.Errorf("text content diff (-want +got):\n%s", diff)
 	}
-	if backend.lastSurface != "mcp-preview" {
-		t.Errorf("backend surface = %q, want %q", backend.lastSurface, "mcp-preview")
+	if backend.lastSurface != "mcp-v2" {
+		t.Errorf("backend surface = %q, want %q", backend.lastSurface, "mcp-v2")
 	}
 	wantReq := &agent.V2ResolveEntitiesRequest{Entities: []*agent.V2EntityQuery{{Name: "California"}}}
 	if diff := cmp.Diff(wantReq, backend.lastV2ResolveReq); diff != "" {
@@ -773,7 +825,7 @@ func TestV2PreviewResolveEntitiesCall(t *testing.T) {
 	}
 }
 
-func TestV2PreviewGetObservationsCall(t *testing.T) {
+func TestV2GetObservationsCall(t *testing.T) {
 	altCount := int32(2)
 	backend := &fakeAgentBackend{v2ObservationsResp: &agent.V2GetObservationsResponse{
 		EntityMetadata: &agent.Table{
@@ -804,7 +856,6 @@ func TestV2PreviewGetObservationsCall(t *testing.T) {
 	}}
 	srv, err := NewDcMcpServer(context.Background(), backend, &ServerOptions{
 		DefaultVersion: DefaultVersionID,
-		EnablePreview:  true,
 	})
 	if err != nil {
 		t.Fatalf("NewDcMcpServer failed: %v", err)
@@ -812,7 +863,7 @@ func TestV2PreviewGetObservationsCall(t *testing.T) {
 	ts := httptest.NewServer(srv)
 	defer ts.Close()
 
-	respMap := sendJSONRPC(t, ts.URL+"/preview", "", map[string]any{
+	respMap := sendJSONRPC(t, ts.URL+"/v2", "", map[string]any{
 		"jsonrpc": "2.0",
 		"id":      1,
 		"method":  "tools/call",
@@ -859,8 +910,8 @@ func TestV2PreviewGetObservationsCall(t *testing.T) {
 	if diff := cmp.Diff(wantStructured, result["structuredContent"]); diff != "" {
 		t.Errorf("structuredContent diff (-want +got):\n%s", diff)
 	}
-	if backend.lastSurface != "mcp-preview" {
-		t.Errorf("backend surface = %q, want %q", backend.lastSurface, "mcp-preview")
+	if backend.lastSurface != "mcp-v2" {
+		t.Errorf("backend surface = %q, want %q", backend.lastSurface, "mcp-v2")
 	}
 	wantReq := &agent.V2GetObservationsRequest{
 		VariableDcids:  []string{"Count_Person"},

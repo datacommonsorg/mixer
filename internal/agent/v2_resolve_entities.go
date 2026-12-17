@@ -28,7 +28,7 @@ import (
 )
 
 const (
-	// v2MaxEntitiesPerQuery caps the candidates returned per queried name. The non_place resolver can
+	// v2MaxEntitiesPerQuery caps the candidates returned per queried name. The entity resolver can
 	// return up to 50 candidates above its similarity threshold; a few are enough for an LLM to pick
 	// from and keep responses small. Keep in sync with
 	// internal/server/mcp/instructions/v2/tools/resolve_entities.md.
@@ -44,10 +44,10 @@ const (
 	v2MaxChildHintsPerEntity = 3
 )
 
-// v2NonPlaceExcludedTypes mirrors excluded_types for the non_place resolver in
+// v2EntityExcludedTypes mirrors excluded_types for the entity resolver in
 // internal/server/spanner/spanner_config/default.yaml. The resolver rejects requests whose typeOf filter
 // contains any of these, so they must be stripped from filters before calling it. Keep in sync with that config.
-var v2NonPlaceExcludedTypes = []string{
+var v2EntityExcludedTypes = []string{
 	DcidTypeVariable,
 	DcidTypeTopic,
 }
@@ -55,7 +55,7 @@ var v2NonPlaceExcludedTypes = []string{
 // V2ResolveEntities resolves entity names (places and non-place entities) to DCIDs, using optional
 // type hints to route each name to the right resolver and to filter candidates by type.
 //
-// The "type" and "non_place" resolvers are only implemented by the Spanner data source, so this
+// The "type" and "entity" resolvers are only implemented by the Spanner data source, so this
 // requires a Spanner-backed mixer.
 //
 // If every resolver attempt fails for a name, the whole call fails rather than returning partial
@@ -147,42 +147,42 @@ type resolveAttempt struct {
 //
 // Types only pick the primary resolver; the others remain fallbacks when it finds nothing. Attempts run
 // one at a time rather than fanning out, since most names resolve on the first attempt.
-//   - Place queries: place resolver (filtered to the hinted place type, if any), then a non_place search
+//   - Place queries: place resolver (filtered to the hinted place type, if any), then an entity search
 //     for place-like groupings the place resolver does not know (e.g. "High income countries"). When a
-//     place type is hinted, no fallback drops the hint: the non_place search is filtered to the hinted
+//     place type is hinted, no fallback drops the hint: the entity search is filtered to the hinted
 //     types and the place resolver is not retried unfiltered, since returning a different type (e.g. the
 //     city, or a school, for "Santa Clara" with hint "county") is worse than returning nothing. Callers
 //     are instead asked to pass fully qualified names (e.g. "Santa Clara County, California, United
 //     States"), which the place resolver matches directly.
-//   - Non-place queries: non_place filtered to the hinted types, then unfiltered non_place (hints from an
+//   - Non-place queries: entity resolver filtered to the hinted types, then unfiltered entity resolver (hints from an
 //     LLM may not match the entity's exact class), then the place resolver last, because it is backed by
 //     Google Maps and can return false positives for organization names (e.g. a street sharing the name).
 func resolutionPlan(typeDcids []string, placeTypes map[string]struct{}) []resolveAttempt {
 	if isPlaceQuery(typeDcids, placeTypes) {
 		placeFilter := placeTypeFilter(typeDcids, placeTypes)
-		var nonPlaceFilter []string
+		var entityFilter []string
 		if len(placeFilter) > 0 {
 			// Generic types are dropped so the filter does not match every place (see isGenericPlaceType).
-			nonPlaceFilter = slices.DeleteFunc(nonPlaceTypeFilter(typeDcids), isGenericPlaceType)
+			entityFilter = slices.DeleteFunc(entityTypeFilter(typeDcids), isGenericPlaceType)
 		}
 		return []resolveAttempt{
 			{resolver: ResolverPlace, typeDcids: placeFilter},
-			{resolver: ResolverNonPlace, typeDcids: nonPlaceFilter},
+			{resolver: ResolverEntity, typeDcids: entityFilter},
 		}
 	}
 	var attempts []resolveAttempt
-	if filterTypes := nonPlaceTypeFilter(typeDcids); len(filterTypes) > 0 {
-		attempts = append(attempts, resolveAttempt{resolver: ResolverNonPlace, typeDcids: filterTypes})
+	if filterTypes := entityTypeFilter(typeDcids); len(filterTypes) > 0 {
+		attempts = append(attempts, resolveAttempt{resolver: ResolverEntity, typeDcids: filterTypes})
 	}
 	return append(attempts,
-		resolveAttempt{resolver: ResolverNonPlace},
+		resolveAttempt{resolver: ResolverEntity},
 		resolveAttempt{resolver: ResolverPlace},
 	)
 }
 
 // resolveEntityCandidates runs the attempts in order and returns the first non-empty candidates.
 // A failed attempt is logged and the next one is tried (e.g. a transient Maps failure may still resolve
-// via non_place); an error is returned only if every attempt failed or the context was cancelled.
+// via entity); an error is returned only if every attempt failed or the context was cancelled.
 func (s *Service) resolveEntityCandidates(
 	ctx context.Context,
 	name string,
@@ -237,7 +237,7 @@ func (s *Service) resolveWithResolver(
 }
 
 // enrichResolvedEntities fills canonical names and types for all resolved DCIDs via one V2Node call.
-// The place resolver returns bare DCIDs, and non_place candidate names come from embedding sentences,
+// The place resolver returns bare DCIDs, and entity candidate names come from embedding sentences,
 // so the knowledge graph values are preferred when available. Failures are logged and the resolver
 // values are kept.
 func (s *Service) enrichResolvedEntities(ctx context.Context, groups []*v2EntityGroup) {
@@ -293,12 +293,12 @@ func placeTypeFilter(typeDcids []string, placeTypes map[string]struct{}) []strin
 	return nil
 }
 
-// nonPlaceTypeFilter returns typeDcids without the types the non_place resolver rejects.
-// See v2NonPlaceExcludedTypes.
-func nonPlaceTypeFilter(typeDcids []string) []string {
+// entityTypeFilter returns typeDcids without the types the entity resolver rejects.
+// See v2EntityExcludedTypes.
+func entityTypeFilter(typeDcids []string) []string {
 	var filterTypes []string
 	for _, dcid := range typeDcids {
-		if !slices.Contains(v2NonPlaceExcludedTypes, dcid) {
+		if !slices.Contains(v2EntityExcludedTypes, dcid) {
 			filterTypes = append(filterTypes, dcid)
 		}
 	}
