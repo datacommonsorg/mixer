@@ -16,43 +16,30 @@
 # data change.
 
 steps:
-  # Build protobuf and grpc descriptor
-  - id: build-proto
-    name: gcr.io/datcom-ci/go-protoc:${_GO_PROTOC_VERSION}
-    entrypoint: "bash"
-    args:
-      - -c
-      - |
-        protoc \
-          --descriptor_set_out mixer-grpc.$SHORT_SHA.pb \
-          --include_source_info \
-          --include_imports \
-          --proto_path=proto \
-          --go_out=paths=source_relative:internal/proto \
-          --go-grpc_out=paths=source_relative:internal/proto \
-          --go-grpc_opt=require_unimplemented_servers=false \
-          --experimental_allow_proto3_optional \
-          proto/*.proto proto/**/*.proto
-    waitFor: ["-"]
-
-  # Push mixer server image to container registry
+  # Build mixer server image, export compiled gRPC descriptor, and push image.
   - id: push-image
     name: gcr.io/cloud-builders/docker
     entrypoint: "bash"
+    env:
+      - "DOCKER_BUILDKIT=1"
     args:
       - -c
       - |
         set -e
         docker build -f build/server/Dockerfile \
-          --build-arg GO_PROTOC_VERSION=${_GO_PROTOC_VERSION} \
           -t gcr.io/datcom-ci/datacommons-mixer:$SHORT_SHA \
           -t gcr.io/datcom-ci/datacommons-mixer:latest \
           -t gcr.io/datcom-ci/datacommons-mixer:cicd \
           .
+        docker build -f build/server/Dockerfile \
+          --target proto-export \
+          --output type=local,dest=. \
+          .
+        mv mixer-grpc.pb mixer-grpc.$SHORT_SHA.pb
         docker push gcr.io/datcom-ci/datacommons-mixer:$SHORT_SHA
         docker push gcr.io/datcom-ci/datacommons-mixer:latest
         docker push gcr.io/datcom-ci/datacommons-mixer:cicd
-    waitFor: ["build-proto"]
+    waitFor: ["-"]
 
   # Push the grpc descriptor to gcs.
   - id: push-grpc-descriptor
@@ -64,7 +51,7 @@ steps:
         set -e
         gcloud storage cp mixer-grpc.$SHORT_SHA.pb gs://datcom-mixer-grpc/mixer-grpc/mixer-grpc.$SHORT_SHA.pb
         gcloud storage cp mixer-grpc.$SHORT_SHA.pb gs://datcom-mixer-grpc/mixer-grpc/mixer-grpc.latest.pb
-    waitFor: ["build-proto"]
+    waitFor: ["push-image"]
 
   # Trigger downstream builds that listen for changes to mixer images.
   - id: publish-mixer-image-pushed
@@ -79,11 +66,5 @@ steps:
           --message='{"substitutions": {"_SHORT_SHA": "'"${SHORT_SHA}"'"}}'
     waitFor: ["push-grpc-descriptor", "push-image"]
 
-substitutions:
-  _GO_PROTOC_VERSION: "2026-11-06"
-
 options:
-  volumes:
-    - name: go-modules
-      path: /go
   machineType: "N1_HIGHCPU_32"

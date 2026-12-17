@@ -17,34 +17,38 @@
 
 steps:
   # -------------------------------------------------------------------------
-  # GROUP 1: Protocol Buffers & gRPC Descriptor
+  # GROUP 1: Server Docker Image & Protocol Buffers Descriptor
   # -------------------------------------------------------------------------
-  
-  # Build protobuf and grpc descriptor.
-  # Mixer uses Google Cloud Endpoints (ESPv2) as an API gateway. ESPv2 needs a "FileDescriptorSet"
-  # (a binary version of the .proto files) to know how to translate incoming JSON/HTTP requests
-  # into gRPC calls that the backend server understands.
-  # This step compiles the schema so it can be deployed to ESP.
-  - id: build-proto
-    name: gcr.io/datcom-ci/go-protoc:${_GO_PROTOC_VERSION}
+
+  # Build the mixer server image and export the compiled FileDescriptorSet
+  # (mixer-grpc.pb) needed by Google Cloud Endpoints (ESPv2) to translate
+  # incoming JSON/HTTP requests into gRPC calls.
+  - id: push-mixer-server
+    name: gcr.io/cloud-builders/docker
     entrypoint: "bash"
+    env:
+      - "DOCKER_BUILDKIT=1"
     args:
       - -c
       - |
-        protoc \
-          --descriptor_set_out mixer-grpc.$_TAG.pb \
-          --include_source_info \
-          --include_imports \
-          --proto_path=proto \
-          --go_out=paths=source_relative:internal/proto \
-          --go-grpc_out=paths=source_relative:internal/proto \
-          --go-grpc_opt=require_unimplemented_servers=false \
-          --experimental_allow_proto3_optional \
-          proto/*.proto proto/**/*.proto
+        set -e
+        docker build -f build/server/Dockerfile \
+          -t gcr.io/datcom-ci/datacommons-mixer:${_TAG} \
+          .
+        docker build -f build/server/Dockerfile \
+          --target proto-export \
+          --output type=local,dest=. \
+          .
+        mv mixer-grpc.pb mixer-grpc.$_TAG.pb
+        docker push gcr.io/datcom-ci/datacommons-mixer:${_TAG}
     waitFor: ["-"]
 
+  # -------------------------------------------------------------------------
+  # GROUP 2: Upload gRPC Descriptor to GCS
+  # -------------------------------------------------------------------------
+
   # Push the grpc descriptor to gcs.
-  # The deployment script downloads this specific .pb file 
+  # The deployment script downloads this specific .pb file
   # from GCS to run `gcloud endpoints services deploy`.
   # Without this file in GCS, the API gateway configuration cannot be updated,
   # meaning new endpoints or field changes won't be recognized by the gateway.
@@ -57,28 +61,7 @@ steps:
       - |
         set -e
         gcloud storage cp mixer-grpc.$_TAG.pb gs://datcom-mixer-grpc/mixer-grpc/mixer-grpc.$_TAG.pb
-    waitFor: ["build-proto"]
-
-  # -------------------------------------------------------------------------
-  # GROUP 2: Server Docker Image
-  # -------------------------------------------------------------------------
-
-  - id: push-mixer-server
-    name: gcr.io/cloud-builders/docker
-    entrypoint: "bash"
-    args:
-      - -c
-      - |
-        set -e
-        docker build -f build/server/Dockerfile \
-          --build-arg GO_PROTOC_VERSION=${_GO_PROTOC_VERSION} \
-          -t gcr.io/$_PROJECT_ID/datacommons-mixer:${_TAG} \
-          .
-        docker push gcr.io/$_PROJECT_ID/datacommons-mixer:${_TAG}
-    waitFor: ["-"]
-
-substitutions:
-  _GO_PROTOC_VERSION: "2026-11-06"
+    waitFor: ["push-mixer-server"]
 
 timeout: 3600s
 options:

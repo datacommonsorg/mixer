@@ -25,10 +25,6 @@ import (
 
 // Container for feature flag values.
 type Flags struct {
-	// Enable datasources in V3 API.
-	// Deprecated in favor of UseSpannerGraph.
-	// TODO: Clean up flag once code changes roll out.
-	EnableV3 bool `yaml:"EnableV3"`
 	// Fraction of V2 API requests to mirror to V3. Value from 0 to 1.0.
 	V3MirrorFraction float64 `yaml:"V3MirrorFraction"`
 	// Enabled new Spanner-based dispatcher/datasource backend.
@@ -37,8 +33,6 @@ type Flags struct {
 	// This is temporarily loaded from flags vs spanner_graph_info.yaml.
 	// TODO: Once the Spanner instance is stable, revert to using the config.
 	SpannerGraphDatabase string `yaml:"SpannerGraphDatabase"`
-	// Whether to use stale reads for Spanner.
-	UseStaleReads bool `yaml:"UseStaleReads"`
 	// Whether to enable the embeddings resolver.
 	EnableEmbeddingsResolver bool `yaml:"EnableEmbeddingsResolver"`
 	// Fraction of V2 API requests to divert to the new dispatcher backend. Value from 0 to 1.0.
@@ -49,9 +43,6 @@ type Flags struct {
 	EnableSDMXDataApi bool `yaml:"EnableSDMXDataApi"`
 	// Maximum number of unique places returned by one remote SDMX containedInPlace+ expansion.
 	SDMXRemotePlaceExpansionLimit int `yaml:"SDMXRemotePlaceExpansionLimit"`
-	// Whether to default indicator resolution to Spanner.
-	// If false, default requests go to legacy remote service.
-	EnableSpannerSearchEmbeddings bool `yaml:"EnableSpannerSearchEmbeddings"`
 	// Whether to use the new IngestionHistory schema with Timestamp.
 	UseNewIngestionHistorySchema bool `yaml:"UseNewIngestionHistorySchema"`
 	// Child place types whose core Observation and Node contained-in-place queries should filter by ancestor before type.
@@ -64,8 +55,6 @@ type Flags struct {
 	BulkSVGBuildRightNodes []string `yaml:"BulkSVGBuildRightNodes"`
 	// Use materialized LinkedEdge table.
 	UseMaterializedLinkedEdge bool `yaml:"UseMaterializedLinkedEdge"`
-	// Whether to enable the non-place entity resolver.
-	EnableNonPlaceEntityResolver bool `yaml:"EnableNonPlaceEntityResolver"`
 	// Whether to mount MCP v2 at /mcp/v2 and serve it as the default /mcp version.
 	EnableMcpV2 bool `yaml:"EnableMcpV2"`
 }
@@ -73,24 +62,20 @@ type Flags struct {
 // setDefaultValues creates a new Flags struct with default values.
 func setDefaultValues() *Flags {
 	return &Flags{
-		EnableV3:                                       false,
 		V3MirrorFraction:                               0.0,
 		UseSpannerGraph:                                false,
 		SpannerGraphDatabase:                           "",
-		UseStaleReads:                                  false,
 		EnableEmbeddingsResolver:                       true,
 		V2DivertFraction:                               0.0,
 		UseStatisticalCalculation:                      false,
 		EnableSDMXDataApi:                              false,
 		SDMXRemotePlaceExpansionLimit:                  10000,
-		EnableSpannerSearchEmbeddings:                  false,
 		UseNewIngestionHistorySchema:                   false,
 		ContainedInPlaceAncestorFirstTypes:             []string{"Place"},
 		ContainedInPlacePreferTimeSeriesScanPlaceTypes: []string{"Place"},
 		ContainedInPlaceEntityScanMinVariables:         50,
 		BulkSVGBuildRightNodes:                         []string{"dc/g/Root"},
 		UseMaterializedLinkedEdge:                      false,
-		EnableNonPlaceEntityResolver:                   false,
 		EnableMcpV2:                                    false,
 	}
 }
@@ -113,9 +98,6 @@ func (f *Flags) validateFlagValues() error {
 				return fmt.Errorf("invalid SpannerGraphDatabase URI format: %q (expected projects/<project>/instances/<instance>/databases/<database>)", f.SpannerGraphDatabase)
 			}
 		}
-	}
-	if f.UseStaleReads && !f.UseSpannerGraph {
-		return fmt.Errorf("UseStaleReads requires UseSpannerGraph to be true")
 	}
 	if f.V2DivertFraction < 0 || f.V2DivertFraction > 1.0 {
 		return fmt.Errorf("V2DivertFraction must be between 0 and 1.0, got %f", f.V2DivertFraction)

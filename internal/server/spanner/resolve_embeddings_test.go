@@ -734,7 +734,7 @@ func TestResolveEmbeddings_VectorSearchNodeTypes(t *testing.T) {
 			resolver:      resolve.ResolveResolverEntity,
 			property:      "<-description->dcid",
 			wantNodeTypes: nil,
-			wantLabel:     "non_place_entity_experimental_embedding",
+			wantLabel:     "entity_embedding",
 		},
 		{
 			name:          "entity with specific typeOf passes nodeTypes",
@@ -742,7 +742,7 @@ func TestResolveEmbeddings_VectorSearchNodeTypes(t *testing.T) {
 			resolver:      resolve.ResolveResolverEntity,
 			property:      "<-description{typeOf:ElementarySchool}->dcid",
 			wantNodeTypes: []string{"ElementarySchool"},
-			wantLabel:     "non_place_entity_experimental_embedding",
+			wantLabel:     "entity_embedding",
 		},
 	}
 
