@@ -14,7 +14,7 @@ search_configs:
     included_types:
       - "StatisticalVariable"
       - "Topic"
-  non_place:
+  entity:
   type:
 postprocessing:
   - "none"
