@@ -25,10 +25,6 @@ import (
 
 // Container for feature flag values.
 type Flags struct {
-	// Enable datasources in V3 API.
-	// Deprecated in favor of UseSpannerGraph.
-	// TODO: Clean up flag once code changes roll out.
-	EnableV3 bool `yaml:"EnableV3"`
 	// Fraction of V2 API requests to mirror to V3. Value from 0 to 1.0.
 	V3MirrorFraction float64 `yaml:"V3MirrorFraction"`
 	// Enabled new Spanner-based dispatcher/datasource backend.
@@ -49,9 +45,6 @@ type Flags struct {
 	EnableSDMXDataApi bool `yaml:"EnableSDMXDataApi"`
 	// Maximum number of unique places returned by one remote SDMX containedInPlace+ expansion.
 	SDMXRemotePlaceExpansionLimit int `yaml:"SDMXRemotePlaceExpansionLimit"`
-	// Whether to default indicator resolution to Spanner.
-	// If false, default requests go to legacy remote service.
-	EnableSpannerSearchEmbeddings bool `yaml:"EnableSpannerSearchEmbeddings"`
 	// Child place types whose core Observation and Node contained-in-place queries should filter by ancestor before type.
 	ContainedInPlaceAncestorFirstTypes []string `yaml:"ContainedInPlaceAncestorFirstTypes"`
 	// Child place types eligible for a TimeSeriesByEntity1 range scan in core contained-in-place observation queries.
@@ -71,7 +64,6 @@ type Flags struct {
 // setDefaultValues creates a new Flags struct with default values.
 func setDefaultValues() *Flags {
 	return &Flags{
-		EnableV3:                                       false,
 		V3MirrorFraction:                               0.0,
 		UseSpannerGraph:                                false,
 		SpannerGraphDatabase:                           "",
@@ -81,7 +73,6 @@ func setDefaultValues() *Flags {
 		UseStatisticalCalculation:                      false,
 		EnableSDMXDataApi:                              false,
 		SDMXRemotePlaceExpansionLimit:                  10000,
-		EnableSpannerSearchEmbeddings:                  false,
 		ContainedInPlaceAncestorFirstTypes:             []string{"Place"},
 		ContainedInPlacePreferTimeSeriesScanPlaceTypes: []string{"Place"},
 		ContainedInPlaceEntityScanMinVariables:         50,
