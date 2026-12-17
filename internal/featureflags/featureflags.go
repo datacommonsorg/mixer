@@ -33,8 +33,6 @@ type Flags struct {
 	// This is temporarily loaded from flags vs spanner_graph_info.yaml.
 	// TODO: Once the Spanner instance is stable, revert to using the config.
 	SpannerGraphDatabase string `yaml:"SpannerGraphDatabase"`
-	// Whether to use stale reads for Spanner.
-	UseStaleReads bool `yaml:"UseStaleReads"`
 	// Whether to enable the embeddings resolver.
 	EnableEmbeddingsResolver bool `yaml:"EnableEmbeddingsResolver"`
 	// Fraction of V2 API requests to divert to the new dispatcher backend. Value from 0 to 1.0.
@@ -57,8 +55,6 @@ type Flags struct {
 	BulkSVGBuildRightNodes []string `yaml:"BulkSVGBuildRightNodes"`
 	// Use materialized LinkedEdge table.
 	UseMaterializedLinkedEdge bool `yaml:"UseMaterializedLinkedEdge"`
-	// Whether to enable the non-place entity resolver.
-	EnableNonPlaceEntityResolver bool `yaml:"EnableNonPlaceEntityResolver"`
 	// Whether to mount MCP v2 at /mcp/v2 and serve it as the default /mcp version.
 	EnableMcpV2 bool `yaml:"EnableMcpV2"`
 }
@@ -69,7 +65,6 @@ func setDefaultValues() *Flags {
 		V3MirrorFraction:                               0.0,
 		UseSpannerGraph:                                false,
 		SpannerGraphDatabase:                           "",
-		UseStaleReads:                                  false,
 		EnableEmbeddingsResolver:                       true,
 		V2DivertFraction:                               0.0,
 		UseStatisticalCalculation:                      false,
@@ -81,7 +76,6 @@ func setDefaultValues() *Flags {
 		ContainedInPlaceEntityScanMinVariables:         50,
 		BulkSVGBuildRightNodes:                         []string{"dc/g/Root"},
 		UseMaterializedLinkedEdge:                      false,
-		EnableNonPlaceEntityResolver:                   false,
 		EnableMcpV2:                                    false,
 	}
 }
@@ -104,9 +98,6 @@ func (f *Flags) validateFlagValues() error {
 				return fmt.Errorf("invalid SpannerGraphDatabase URI format: %q (expected projects/<project>/instances/<instance>/databases/<database>)", f.SpannerGraphDatabase)
 			}
 		}
-	}
-	if f.UseStaleReads && !f.UseSpannerGraph {
-		return fmt.Errorf("UseStaleReads requires UseSpannerGraph to be true")
 	}
 	if f.V2DivertFraction < 0 || f.V2DivertFraction > 1.0 {
 		return fmt.Errorf("V2DivertFraction must be between 0 and 1.0, got %f", f.V2DivertFraction)
