@@ -22,13 +22,13 @@
     </FaultRule>
     <!-- Apigee evaluates FaultRules bottom-to-top; conditions are also mutually exclusive. -->
     <FaultRule name="handle_OAuthJWTInvalid">
-      <Condition>(JWT.failed = true) AND (fault.name != "ErrorRetrievingJWKS")</Condition>
+      <Condition>(JWT.failed = true) AND (fault.name != "ErrorRetrievingJWKS") AND (fault.name != "InvalidKeyConfiguration")</Condition>
       <Step>
         <Name>rewrite-oauth-unauthorized</Name>
       </Step>
     </FaultRule>
     <FaultRule name="handle_OAuthJWKSUnavailable">
-      <Condition>(fault.name = "ErrorRetrievingJWKS")</Condition>
+      <Condition>(JWT.failed = true) AND ((fault.name = "ErrorRetrievingJWKS") OR (fault.name = "InvalidKeyConfiguration"))</Condition>
       <Step>
         <Name>rewrite-oauth-unavailable</Name>
       </Step>
@@ -153,7 +153,7 @@
         </Step>
         <Step>
           <!-- Enforce RFC 9068 typ="at+jwt" and space-delimited "mcp" scope. -->
-          <Condition>(flow.is_public_endpoint != "true") AND (request.header.Authorization != null) AND (request.header.Authorization ~~ "^[Bb][Ee][Aa][Rr][Ee][Rr]( |$).*") AND ((jwt.verify-oauth-jwt.header.typ != "at+jwt") OR !(jwt.verify-oauth-jwt.claim.scope ~~ "(^|.* )mcp( .*|$)"))</Condition>
+          <Condition>(flow.is_public_endpoint != "true") AND (request.header.Authorization != null) AND (request.header.Authorization ~~ "^[Bb][Ee][Aa][Rr][Ee][Rr]( |$).*") AND ((jwt.verify-oauth-jwt.decoded.header.typ != "at+jwt") OR !(jwt.verify-oauth-jwt.decoded.claim.scope ~~ "(^|.* )mcp( .*|$)"))</Condition>
           <Name>reject-invalid-oauth-token</Name>
         </Step>
         <Step>

@@ -37,6 +37,7 @@ ingress:
   annotations:
     {
       ingress.gcp.kubernetes.io/pre-shared-cert: "mixer-certificate,multi-domain-2026,api-esp",
+      kubernetes.io/ingress.allow-http: "false",
     }
 
 serviceGroups:
@@ -61,9 +62,3 @@ ip: 35.244.133.155
 region: us-central1
 api_title: DataCommons API
 nodes: 6
-
-embeddingsSidecar:
-  env:
-    vertex_ai_models:
-      uae-large-v1-model:
-        prediction_endpoint_id: "430892009855647744"
