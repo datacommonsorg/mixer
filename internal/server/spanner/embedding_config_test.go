@@ -115,8 +115,8 @@ func TestReadSpannerSearchConfig(t *testing.T) {
 	if !ok {
 		t.Fatalf("Expected SearchConfig for key non_place")
 	}
-	if nonPlaceCfg.EmbeddingLabel != "non_place_entity_experimental_embedding" {
-		t.Errorf("Expected EmbeddingLabel=non_place_entity_experimental_embedding, got %s", nonPlaceCfg.EmbeddingLabel)
+	if nonPlaceCfg.EmbeddingLabel != "entity_embedding" {
+		t.Errorf("Expected EmbeddingLabel=entity_embedding, got %s", nonPlaceCfg.EmbeddingLabel)
 	}
 	if len(nonPlaceCfg.ExcludedTypes) != 2 || nonPlaceCfg.ExcludedTypes[0] != "StatisticalVariable" || nonPlaceCfg.ExcludedTypes[1] != "Topic" {
 		t.Errorf("Expected ExcludedTypes=[StatisticalVariable, Topic], got %v", nonPlaceCfg.ExcludedTypes)
@@ -193,5 +193,3 @@ func TestNewSpannerDataSource_SearchConfigPath(t *testing.T) {
 		t.Errorf("Expected EmbeddingLabel=base_text_embedding, got %v", sc)
 	}
 }
-
-
