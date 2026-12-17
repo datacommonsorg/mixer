@@ -33,14 +33,14 @@ steps:
       - |
         set -e
         docker build -f build/server/Dockerfile \
-          -t gcr.io/$_PROJECT_ID/datacommons-mixer:${_TAG} \
+          -t gcr.io/datcom-ci/datacommons-mixer:${_TAG} \
           .
         docker build -f build/server/Dockerfile \
           --target proto-export \
           --output type=local,dest=. \
           .
         mv mixer-grpc.pb mixer-grpc.$_TAG.pb
-        docker push gcr.io/$_PROJECT_ID/datacommons-mixer:${_TAG}
+        docker push gcr.io/datcom-ci/datacommons-mixer:${_TAG}
     waitFor: ["-"]
 
   # -------------------------------------------------------------------------

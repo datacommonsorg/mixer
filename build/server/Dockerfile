@@ -50,14 +50,15 @@ RUN protoc \
     proto/*.proto proto/**/*.proto
 
 # Add the grpc_health_probe
+ARG TARGETARCH
 RUN GRPC_HEALTH_PROBE_VERSION=v0.4.64 && \
-    wget -qO/bin/grpc_health_probe https://github.com/grpc-ecosystem/grpc-health-probe/releases/download/${GRPC_HEALTH_PROBE_VERSION}/grpc_health_probe-linux-amd64 && \
+    wget -qO/bin/grpc_health_probe https://github.com/grpc-ecosystem/grpc-health-probe/releases/download/${GRPC_HEALTH_PROBE_VERSION}/grpc_health_probe-linux-${TARGETARCH:-amd64} && \
     chmod +x /bin/grpc_health_probe
 
 # Build static binaries
 COPY cmd/ cmd
-RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o /go/bin/mixer cmd/main.go && \
-    CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o /go/bin/tools/clearcache cmd/tools/clearcache.go
+RUN CGO_ENABLED=0 GOOS=linux GOARCH=${TARGETARCH:-amd64} go build -o /go/bin/mixer cmd/main.go && \
+    CGO_ENABLED=0 GOOS=linux GOARCH=${TARGETARCH:-amd64} go build -o /go/bin/tools/clearcache cmd/tools/clearcache.go
 
 # Stage 2: Export compiled gRPC descriptor for Cloud Build GCS upload without
 # shipping mixer-grpc.pb in the runtime container.
