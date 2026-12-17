@@ -1,3 +1,4 @@
+.git
 **/*.md
 !internal/server/mcp/instructions/**/*.md
 golden/
