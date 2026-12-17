@@ -30,7 +30,7 @@ import (
 // v2PlaceTypeRoots are the classes whose subclasses (looked up in the graph) are treated as geographic
 // places that the place resolver handles well. "subClassOf Place" is deliberately not used: it also
 // includes facilities such as schools, hospitals, churches and airports, which resolve better via
-// non_place. These roots cover administrative areas (Country, State, County, City, AdministrativeArea1-5,
+// entity. These roots cover administrative areas (Country, State, County, City, AdministrativeArea1-5,
 // ...), statistical areas (CensusTract, ZCTA, EurostatNUTS1-3, ...) and UN/continental regions.
 var v2PlaceTypeRoots = []string{
 	"AdministrativeArea",
@@ -85,7 +85,7 @@ func (s *Service) v2PlaceTypes(ctx context.Context) map[string]struct{} {
 
 	subclasses, err := s.fetchPlaceSubclasses(ctx)
 	if err == nil && len(subclasses) == 0 {
-		// An empty hierarchy would silently route "country"/"state" hints to non_place, so it is
+		// An empty hierarchy would silently route "country"/"state" hints to entity, so it is
 		// treated as a failure rather than cached.
 		err = errors.New("no place subclasses returned")
 	}

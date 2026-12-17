@@ -198,9 +198,9 @@ func TestV2ResolveEntities(t *testing.T) {
 				{Name: "Santa Clara", EntityTypeHints: []string{"county"}},
 			}},
 			resolveCandidates: map[string][]*pbv2.ResolveResponse_Entity_Candidate{
-				resolveKey(ResolverType, "", "county"):                  {{Dcid: "County"}},
-				resolveKey(ResolverPlace, unfiltered, "Santa Clara"):    {{Dcid: "geoId/0669084"}},
-				resolveKey(ResolverNonPlace, unfiltered, "Santa Clara"): {{Dcid: "nces/1", TypeOf: []string{"PublicSchool"}}},
+				resolveKey(ResolverType, "", "county"):                {{Dcid: "County"}},
+				resolveKey(ResolverPlace, unfiltered, "Santa Clara"):  {{Dcid: "geoId/0669084"}},
+				resolveKey(ResolverEntity, unfiltered, "Santa Clara"): {{Dcid: "nces/1", TypeOf: []string{"PublicSchool"}}},
 			},
 			wantRows: [][]any{
 				{"Santa Clara", "", "", []string{}},
@@ -208,14 +208,14 @@ func TestV2ResolveEntities(t *testing.T) {
 			wantCalls: []string{
 				resolveKey(ResolverType, "", "county"),
 				resolveKey(ResolverPlace, "<-description{typeOf:[County]}->dcid", "Santa Clara"),
-				resolveKey(ResolverNonPlace, "<-description{typeOf:[County]}->dcid", "Santa Clara"),
+				resolveKey(ResolverEntity, "<-description{typeOf:[County]}->dcid", "Santa Clara"),
 			},
 		},
 		{
-			name: "place query falls back to unfiltered non_place when place resolver finds nothing",
+			name: "place query falls back to unfiltered entity when place resolver finds nothing",
 			req:  &V2ResolveEntitiesRequest{Entities: []*V2EntityQuery{{Name: "High income countries"}}},
 			resolveCandidates: map[string][]*pbv2.ResolveResponse_Entity_Candidate{
-				resolveKey(ResolverNonPlace, unfiltered, "High income countries"): {
+				resolveKey(ResolverEntity, unfiltered, "High income countries"): {
 					{Dcid: "HighIncomeCountries", Name: "high income countries", TypeOf: []string{"CountryGroup"}},
 				},
 			},
@@ -224,17 +224,17 @@ func TestV2ResolveEntities(t *testing.T) {
 			},
 			wantCalls: []string{
 				resolveKey(ResolverPlace, unfiltered, "High income countries"),
-				resolveKey(ResolverNonPlace, unfiltered, "High income countries"),
+				resolveKey(ResolverEntity, unfiltered, "High income countries"),
 			},
 		},
 		{
-			name: "non-place hint skips place resolver and strips types rejected by non_place",
+			name: "non-place hint skips place resolver and strips types rejected by entity",
 			req: &V2ResolveEntitiesRequest{Entities: []*V2EntityQuery{
 				{Name: "St. Mary's Food Bank", EntityTypeHints: []string{"food bank"}},
 			}},
 			resolveCandidates: map[string][]*pbv2.ResolveResponse_Entity_Candidate{
 				resolveKey(ResolverType, "", "food bank"): {{Dcid: "FoodBank"}, {Dcid: "Topic"}},
-				resolveKey(ResolverNonPlace, "<-description{typeOf:[FoodBank]}->dcid", "St. Mary's Food Bank"): {
+				resolveKey(ResolverEntity, "<-description{typeOf:[FoodBank]}->dcid", "St. Mary's Food Bank"): {
 					{Dcid: "foodBank/stMarys", Name: "St Marys", TypeOf: []string{"FoodBank"}},
 				},
 			},
@@ -244,17 +244,17 @@ func TestV2ResolveEntities(t *testing.T) {
 			},
 			wantCalls: []string{
 				resolveKey(ResolverType, "", "food bank"),
-				resolveKey(ResolverNonPlace, "<-description{typeOf:[FoodBank]}->dcid", "St. Mary's Food Bank"),
+				resolveKey(ResolverEntity, "<-description{typeOf:[FoodBank]}->dcid", "St. Mary's Food Bank"),
 			},
 		},
 		{
-			name: "non-place query falls back to unfiltered non_place when filtered search finds nothing",
+			name: "non-place query falls back to unfiltered entity when filtered search finds nothing",
 			req: &V2ResolveEntitiesRequest{Entities: []*V2EntityQuery{
 				{Name: "FEMA", EntityTypeHints: []string{"agency"}},
 			}},
 			resolveCandidates: map[string][]*pbv2.ResolveResponse_Entity_Candidate{
 				resolveKey(ResolverType, "", "agency"): {{Dcid: "GovernmentAgency"}},
-				resolveKey(ResolverNonPlace, unfiltered, "FEMA"): {
+				resolveKey(ResolverEntity, unfiltered, "FEMA"): {
 					{Dcid: "fema", Name: "FEMA", TypeOf: []string{"Organization"}},
 				},
 			},
@@ -263,8 +263,8 @@ func TestV2ResolveEntities(t *testing.T) {
 			},
 			wantCalls: []string{
 				resolveKey(ResolverType, "", "agency"),
-				resolveKey(ResolverNonPlace, "<-description{typeOf:[GovernmentAgency]}->dcid", "FEMA"),
-				resolveKey(ResolverNonPlace, unfiltered, "FEMA"),
+				resolveKey(ResolverEntity, "<-description{typeOf:[GovernmentAgency]}->dcid", "FEMA"),
+				resolveKey(ResolverEntity, unfiltered, "FEMA"),
 			},
 		},
 		{
@@ -282,8 +282,8 @@ func TestV2ResolveEntities(t *testing.T) {
 			},
 			wantCalls: []string{
 				resolveKey(ResolverType, "", "bridge"),
-				resolveKey(ResolverNonPlace, "<-description{typeOf:[Bridge]}->dcid", "Golden Gate Bridge"),
-				resolveKey(ResolverNonPlace, unfiltered, "Golden Gate Bridge"),
+				resolveKey(ResolverEntity, "<-description{typeOf:[Bridge]}->dcid", "Golden Gate Bridge"),
+				resolveKey(ResolverEntity, unfiltered, "Golden Gate Bridge"),
 				resolveKey(ResolverPlace, unfiltered, "Golden Gate Bridge"),
 			},
 		},
@@ -328,7 +328,7 @@ func TestV2ResolveEntities(t *testing.T) {
 			resolveCandidates: map[string][]*pbv2.ResolveResponse_Entity_Candidate{
 				resolveKey(ResolverType, "", "school"): {{Dcid: "School"}},
 				resolveKey(ResolverType, "", "city"):   {{Dcid: "City"}},
-				resolveKey(ResolverNonPlace, "<-description{typeOf:[School,City]}->dcid", "Lincoln High"): {
+				resolveKey(ResolverEntity, "<-description{typeOf:[School,City]}->dcid", "Lincoln High"): {
 					{Dcid: "nces/1", Name: "Lincoln High School", TypeOf: []string{"School"}},
 				},
 			},
@@ -338,15 +338,15 @@ func TestV2ResolveEntities(t *testing.T) {
 			wantCalls: []string{
 				resolveKey(ResolverType, "", "school"),
 				resolveKey(ResolverType, "", "city"),
-				resolveKey(ResolverNonPlace, "<-description{typeOf:[School,City]}->dcid", "Lincoln High"),
+				resolveKey(ResolverEntity, "<-description{typeOf:[School,City]}->dcid", "Lincoln High"),
 			},
 		},
 		{
-			name:         "place resolver error falls back to non_place",
+			name:         "place resolver error falls back to entity",
 			req:          &V2ResolveEntitiesRequest{Entities: []*V2EntityQuery{{Name: "Middle East"}}},
 			resolverErrs: map[string]error{ResolverPlace: errors.New("maps unavailable")},
 			resolveCandidates: map[string][]*pbv2.ResolveResponse_Entity_Candidate{
-				resolveKey(ResolverNonPlace, unfiltered, "Middle East"): {
+				resolveKey(ResolverEntity, unfiltered, "Middle East"): {
 					{Dcid: "MiddleEast", Name: "Middle East", TypeOf: []string{"GeoRegion"}},
 				},
 			},
@@ -355,14 +355,14 @@ func TestV2ResolveEntities(t *testing.T) {
 			},
 			wantCalls: []string{
 				resolveKey(ResolverPlace, unfiltered, "Middle East"),
-				resolveKey(ResolverNonPlace, unfiltered, "Middle East"),
+				resolveKey(ResolverEntity, unfiltered, "Middle East"),
 			},
 		},
 		{
 			name: "enrichment failure keeps resolver names and types",
 			req:  &V2ResolveEntitiesRequest{Entities: []*V2EntityQuery{{Name: "  FEMA  "}}},
 			resolveCandidates: map[string][]*pbv2.ResolveResponse_Entity_Candidate{
-				resolveKey(ResolverNonPlace, unfiltered, "FEMA"): {
+				resolveKey(ResolverEntity, unfiltered, "FEMA"): {
 					{Dcid: "fema", Name: "FEMA", TypeOf: []string{"Organization"}},
 				},
 			},
@@ -372,7 +372,7 @@ func TestV2ResolveEntities(t *testing.T) {
 			},
 			wantCalls: []string{
 				resolveKey(ResolverPlace, unfiltered, "FEMA"),
-				resolveKey(ResolverNonPlace, unfiltered, "FEMA"),
+				resolveKey(ResolverEntity, unfiltered, "FEMA"),
 			},
 		},
 		{
@@ -383,7 +383,7 @@ func TestV2ResolveEntities(t *testing.T) {
 			},
 			wantCalls: []string{
 				resolveKey(ResolverPlace, unfiltered, "Nowhereville"),
-				resolveKey(ResolverNonPlace, unfiltered, "Nowhereville"),
+				resolveKey(ResolverEntity, unfiltered, "Nowhereville"),
 			},
 		},
 	}
@@ -460,8 +460,8 @@ func TestV2ResolveEntitiesErrors(t *testing.T) {
 			name: "error is returned with its status code only when every attempt fails",
 			req:  &V2ResolveEntitiesRequest{Entities: []*V2EntityQuery{{Name: "California"}}},
 			resolverErrs: map[string]error{
-				ResolverPlace:    errors.New("maps unavailable"),
-				ResolverNonPlace: status.Error(codes.Unimplemented, "non_place not supported"),
+				ResolverPlace:  errors.New("maps unavailable"),
+				ResolverEntity: status.Error(codes.Unimplemented, "entity not supported"),
 			},
 			wantCode:      codes.Unimplemented,
 			wantErrSubstr: v2BackendUnsupportedMessage,
@@ -551,34 +551,34 @@ func TestResolutionPlan(t *testing.T) {
 	}{
 		{
 			name: "no hints is a place query without a filter",
-			want: []resolveAttempt{{resolver: ResolverPlace}, {resolver: ResolverNonPlace}},
+			want: []resolveAttempt{{resolver: ResolverPlace}, {resolver: ResolverEntity}},
 		},
 		{
 			name:      "generic-only place hint is a place query without a filter",
 			typeDcids: []string{"Place"},
-			want:      []resolveAttempt{{resolver: ResolverPlace}, {resolver: ResolverNonPlace}},
+			want:      []resolveAttempt{{resolver: ResolverPlace}, {resolver: ResolverEntity}},
 		},
 		{
 			name:      "place hint filters by the first non-generic place type",
 			typeDcids: []string{"Place", "AdministrativeArea", "State", "Country"},
 			want: []resolveAttempt{
 				{resolver: ResolverPlace, typeDcids: []string{"State"}},
-				{resolver: ResolverNonPlace, typeDcids: []string{"State", "Country"}},
+				{resolver: ResolverEntity, typeDcids: []string{"State", "Country"}},
 			},
 		},
 		{
-			name:      "non-place hint tries filtered and unfiltered non_place, then place last",
+			name:      "non-place hint tries filtered and unfiltered entity, then place last",
 			typeDcids: []string{"School", "Topic", "City"},
 			want: []resolveAttempt{
-				{resolver: ResolverNonPlace, typeDcids: []string{"School", "City"}},
-				{resolver: ResolverNonPlace},
+				{resolver: ResolverEntity, typeDcids: []string{"School", "City"}},
+				{resolver: ResolverEntity},
 				{resolver: ResolverPlace},
 			},
 		},
 		{
 			name:      "non-place hint with only excluded types skips the filtered attempt",
 			typeDcids: []string{"Topic"},
-			want:      []resolveAttempt{{resolver: ResolverNonPlace}, {resolver: ResolverPlace}},
+			want:      []resolveAttempt{{resolver: ResolverEntity}, {resolver: ResolverPlace}},
 		},
 	}
 	for _, tc := range tests {
@@ -646,8 +646,8 @@ func TestV2ResolveEntitiesMultipleEntities(t *testing.T) {
 	t.Run("a name whose attempts all fail fails the call with its status code", func(t *testing.T) {
 		mock := &mockV2ResolveEntitiesServer{
 			resolverErrs: map[string]error{
-				ResolverPlace:    status.Error(codes.Unavailable, "maps unavailable"),
-				ResolverNonPlace: status.Error(codes.Unavailable, "embeddings unavailable"),
+				ResolverPlace:  status.Error(codes.Unavailable, "maps unavailable"),
+				ResolverEntity: status.Error(codes.Unavailable, "embeddings unavailable"),
 			},
 		}
 		_, err := NewService(mock, nil, nil).V2ResolveEntities(ctx, &V2ResolveEntitiesRequest{Entities: []*V2EntityQuery{

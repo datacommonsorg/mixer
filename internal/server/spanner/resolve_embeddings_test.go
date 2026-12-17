@@ -319,7 +319,7 @@ func TestResolveTopic_Success(t *testing.T) {
 	}
 }
 
-func TestResolveEmbeddings_NonPlaceEntity(t *testing.T) {
+func TestResolveEmbeddings_Entity(t *testing.T) {
 	t.Parallel()
 
 	ds := NewSpannerDataSource(&coordinateMockSpannerClient{
@@ -337,7 +337,7 @@ func TestResolveEmbeddings_NonPlaceEntity(t *testing.T) {
 
 	got, err := ds.Resolve(context.Background(), &pbv2.ResolveRequest{
 		Nodes:    []string{"Lincoln Elementary School"},
-		Resolver: resolve.ResolveResolverNonPlace,
+		Resolver: resolve.ResolveResolverEntity,
 		Property: "<-description{typeOf:ElementarySchool}->dcid",
 	})
 	if err != nil {
@@ -368,7 +368,7 @@ func TestResolveEmbeddings_NonPlaceEntity(t *testing.T) {
 	}
 }
 
-func TestResolveEmbeddings_NonPlaceEntity_InvalidType(t *testing.T) {
+func TestResolveEmbeddings_Entity_InvalidType(t *testing.T) {
 	t.Parallel()
 
 	ds := NewSpannerDataSource(&coordinateMockSpannerClient{}, &SpannerDataSourceOptions{
@@ -377,16 +377,16 @@ func TestResolveEmbeddings_NonPlaceEntity_InvalidType(t *testing.T) {
 
 	_, err := ds.Resolve(context.Background(), &pbv2.ResolveRequest{
 		Nodes:    []string{"Some Entity"},
-		Resolver: resolve.ResolveResolverNonPlace,
+		Resolver: resolve.ResolveResolverEntity,
 		Property: "<-description{typeOf:StatisticalVariable}->dcid",
 	})
-	wantErr := "invalid typeOfs [StatisticalVariable] for resolver non_place"
+	wantErr := "invalid typeOfs [StatisticalVariable] for resolver entity"
 	if err == nil || !strings.Contains(err.Error(), wantErr) {
 		t.Fatalf("Resolve() expected error containing %q, got: %v", wantErr, err)
 	}
 }
 
-func TestResolveEmbeddings_NonPlaceEntity_NoTypeOf(t *testing.T) {
+func TestResolveEmbeddings_Entity_NoTypeOf(t *testing.T) {
 	t.Parallel()
 
 	ds := NewSpannerDataSource(&coordinateMockSpannerClient{
@@ -404,7 +404,7 @@ func TestResolveEmbeddings_NonPlaceEntity_NoTypeOf(t *testing.T) {
 
 	got, err := ds.Resolve(context.Background(), &pbv2.ResolveRequest{
 		Nodes:    []string{"Lincoln Elementary School"},
-		Resolver: resolve.ResolveResolverNonPlace,
+		Resolver: resolve.ResolveResolverEntity,
 		Property: "<-description->dcid",
 	})
 	if err != nil {
@@ -438,7 +438,7 @@ func TestResolveEmbeddings_NonPlaceEntity_NoTypeOf(t *testing.T) {
 func TestResolveEmbeddings_MissingSearchConfig(t *testing.T) {
 	t.Parallel()
 
-	// dcp_default only defines the "indicator" search config, not "non_place".
+	// dcp_default only defines the "indicator" search config, not "entity".
 	ds := NewSpannerDataSource(&coordinateMockSpannerClient{}, &SpannerDataSourceOptions{
 		Embedder:         &mockEmbedder{embeddingsRes: []float64{0.1, 0.2}},
 		SearchConfigPath: "dcp_default",
@@ -446,7 +446,7 @@ func TestResolveEmbeddings_MissingSearchConfig(t *testing.T) {
 
 	got, err := ds.Resolve(context.Background(), &pbv2.ResolveRequest{
 		Nodes:    []string{"Lincoln Elementary School"},
-		Resolver: resolve.ResolveResolverNonPlace,
+		Resolver: resolve.ResolveResolverEntity,
 		Property: "<-description->dcid",
 	})
 	if err != nil {
@@ -517,7 +517,7 @@ func TestValidateAndNormalizeVectorSearchTypes(t *testing.T) {
 	typeCfg := SearchConfig{
 		IncludedTypes: []string{"Class"},
 	}
-	nonPlaceCfg := SearchConfig{
+	entityCfg := SearchConfig{
 		ExcludedTypes: []string{TypeStatisticalVariable, TypeTopic},
 	}
 	combinedCfg := SearchConfig{
@@ -617,29 +617,29 @@ func TestValidateAndNormalizeVectorSearchTypes(t *testing.T) {
 			wantOK:    false,
 		},
 		{
-			name:      "non_place default omits SQL node_types filter",
-			cfg:       nonPlaceCfg,
+			name:      "entity default omits SQL node_types filter",
+			cfg:       entityCfg,
 			typeOfs:   nil,
 			wantTypes: nil,
 			wantOK:    true,
 		},
 		{
-			name:      "non_place empty slice omits SQL node_types filter",
-			cfg:       nonPlaceCfg,
+			name:      "entity empty slice omits SQL node_types filter",
+			cfg:       entityCfg,
 			typeOfs:   []string{},
 			wantTypes: nil,
 			wantOK:    true,
 		},
 		{
-			name:      "non_place specific type keeps SQL node_types filter",
-			cfg:       nonPlaceCfg,
+			name:      "entity specific type keeps SQL node_types filter",
+			cfg:       entityCfg,
 			typeOfs:   []string{"ElementarySchool"},
 			wantTypes: []string{"ElementarySchool"},
 			wantOK:    true,
 		},
 		{
-			name:      "non_place rejects excluded type",
-			cfg:       nonPlaceCfg,
+			name:      "entity rejects excluded type",
+			cfg:       entityCfg,
 			typeOfs:   []string{TypeStatisticalVariable},
 			wantTypes: nil,
 			wantOK:    false,
@@ -729,17 +729,17 @@ func TestResolveEmbeddings_VectorSearchNodeTypes(t *testing.T) {
 			wantLabel:     "type_embedding",
 		},
 		{
-			name:          "non_place without typeOf uses untyped ANN query",
+			name:          "entity without typeOf uses untyped ANN query",
 			nodes:         []string{"Lincoln Elementary School"},
-			resolver:      resolve.ResolveResolverNonPlace,
+			resolver:      resolve.ResolveResolverEntity,
 			property:      "<-description->dcid",
 			wantNodeTypes: nil,
 			wantLabel:     "non_place_entity_experimental_embedding",
 		},
 		{
-			name:          "non_place with specific typeOf passes nodeTypes",
+			name:          "entity with specific typeOf passes nodeTypes",
 			nodes:         []string{"Lincoln Elementary School"},
-			resolver:      resolve.ResolveResolverNonPlace,
+			resolver:      resolve.ResolveResolverEntity,
 			property:      "<-description{typeOf:ElementarySchool}->dcid",
 			wantNodeTypes: []string{"ElementarySchool"},
 			wantLabel:     "non_place_entity_experimental_embedding",
@@ -812,8 +812,8 @@ func TestResolveEmbeddings_FiltersDisallowedTypes(t *testing.T) {
 			wantDcids: []string{"ElementarySchool"},
 		},
 		{
-			name:     "non_place drops excluded types and keeps allowed or untyped rows",
-			resolver: resolve.ResolveResolverNonPlace,
+			name:     "entity drops excluded types and keeps allowed or untyped rows",
+			resolver: resolve.ResolveResolverEntity,
 			property: "<-description->dcid",
 			results: []*VectorSearchResult{
 				{SubjectID: "Count_Person", Name: "Population", CosineSimilarity: 0.98, Types: []string{TypeStatisticalVariable}},

@@ -14,7 +14,7 @@ search_configs:
     included_types:
       - "StatisticalVariable"
       - "Topic"
-  non_place:
+  entity:
     search_algorithm: "vector_search"
     embedding_model: "NodeEmbeddingModel"
     embedding_model_endpoint: "text-embedding-005"
