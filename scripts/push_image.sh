@@ -17,14 +17,12 @@
 # datcom-ci and uploads its gRPC descriptor to GCS (gs://datcom-mixer-grpc).
 # It is intended for manual or dev builds and avoids triggering CI/CD.
 #
-# Usage: ./scripts/push_image.sh [TAG]
+# Usage: ./scripts/push_image.sh <TAG>
 #
 # Arguments:
-#   TAG (Optional): Image tag to push (prefer dev-* by convention).
-#                   Defaults to dev-<short-git-sha>.
+#   TAG (Required): Descriptive image tag to push (prefer dev-* by convention).
 #
-# Examples:
-#   ./scripts/push_image.sh
+# Example:
 #   ./scripts/push_image.sh dev-my-feature
 #
 # Configuration:
@@ -32,9 +30,9 @@
 
 set -e
 
-if [[ $# -gt 1 ]]; then
-  echo "Usage: $0 [TAG]" >&2
-  echo "  TAG (optional): Image tag (prefer dev-* by convention; defaults to dev-<short-sha>)." >&2
+if [[ $# -ne 1 || -z "$1" ]]; then
+  echo "Usage: $0 <TAG>" >&2
+  echo "  TAG (required): Descriptive image tag (prefer dev-* by convention, e.g. dev-my-feature)." >&2
   exit 1
 fi
 
@@ -43,7 +41,7 @@ ROOT="$(dirname "$DIR")"
 
 cd "$ROOT"
 
-TAG="${1:-dev-$(git rev-parse --short=7 HEAD)}"
+TAG="$1"
 
 case "$TAG" in
   latest|cicd|stable)
