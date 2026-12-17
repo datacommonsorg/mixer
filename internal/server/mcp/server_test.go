@@ -53,7 +53,7 @@ func TestDocumentationHeaderHandling(t *testing.T) {
 			wantHealth: map[string]string{
 				"status":  "ok",
 				"service": "Data Commons MCP Server",
-				"version": "v1",
+				"version": "v2",
 				"gitHash": "dev-test-hash",
 			},
 		},
@@ -346,14 +346,6 @@ func TestVersionRegistryValidation(t *testing.T) {
 			wantErrSubstr:  `MCP version ID "preview" is reserved`,
 		},
 		{
-			name: "reserved latest ID fails",
-			versions: []VersionSpec{
-				{ID: "latest", Stage: StageStable},
-			},
-			defaultVersion: "v1",
-			wantErrSubstr:  `MCP version ID "latest" is reserved`,
-		},
-		{
 			name: "version ID containing slash fails",
 			versions: []VersionSpec{
 				{ID: "v1/sub", Stage: StageStable},
@@ -410,12 +402,6 @@ func TestVersionRegistryValidation(t *testing.T) {
 			defaultVersion: "preview",
 			enablePreview:  true,
 			wantErrSubstr:  `default MCP version cannot be "preview"`,
-		},
-		{
-			name:           "default version set to latest alias fails",
-			versions:       AllVersions(),
-			defaultVersion: "latest",
-			wantErrSubstr:  `default MCP version cannot be "latest"`,
 		},
 		{
 			name: "default version pointing to unmounted preview version fails when preview disabled",
@@ -556,37 +542,15 @@ func TestVersionRoutingAndSurfacePropagation(t *testing.T) {
 			wantCallSurface: "mcp-preview",
 		},
 		{
-			name:            "default /mcp alias serves registered V1Spec with mcp-default surface",
+			name:            "default /mcp alias serves registered V2Spec with mcp-default surface",
 			versions:        AllVersions(),
 			defaultVersion:  DefaultVersionID,
 			enablePreview:   false,
 			path:            "/",
 			wantGetStatus:   http.StatusOK,
-			wantVersion:     "v1",
-			wantToolCount:   len(V1Spec().Tools),
-			wantCallSurface: "mcp-default",
-		},
-		{
-			name:            "/mcp/latest serves latest stable V2Spec with mcp-latest surface",
-			versions:        AllVersions(),
-			defaultVersion:  DefaultVersionID,
-			enablePreview:   false,
-			path:            "/latest",
-			wantGetStatus:   http.StatusOK,
 			wantVersion:     "v2",
 			wantToolCount:   len(V2Spec().Tools),
-			wantCallSurface: "mcp-latest",
-		},
-		{
-			name:            "/mcp/latest skips StagePreview version and serves latest stable v1",
-			versions:        versionsWithV2Preview,
-			defaultVersion:  "v1",
-			enablePreview:   true,
-			path:            "/latest",
-			wantGetStatus:   http.StatusOK,
-			wantVersion:     "v1",
-			wantToolCount:   6,
-			wantCallSurface: "mcp-latest",
+			wantCallSurface: "mcp-default",
 		},
 		{
 			name:            "explicit /mcp/v2 serves registered V2Spec with mcp-v2 surface",

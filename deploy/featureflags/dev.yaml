@@ -13,3 +13,4 @@ flags:
   UseSpannerKeyValueStore: true
   UseNewIngestionHistorySchema: true
   UseMaterializedLinkedEdge: true
+  EnableMcpV2: true

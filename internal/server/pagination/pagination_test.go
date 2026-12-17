@@ -15,6 +15,7 @@
 package pagination
 
 import (
+	"math"
 	"strings"
 	"testing"
 
@@ -382,6 +383,32 @@ func TestDecodeNextToken_TamperedCursorValidation(t *testing.T) {
 			},
 		},
 		{
+			name: "spanner_offset_exceeds_max",
+			info: &pbv2.Pagination{
+				Info: []*pbv2.Pagination_DataSourceInfo{
+					{
+						Id: "spanner",
+						DataSourceInfo: &pbv2.Pagination_DataSourceInfo_SpannerInfo{
+							SpannerInfo: &pbv2.SpannerInfo{Offset: MaxSpannerOffset + 1},
+						},
+					},
+				},
+			},
+		},
+		{
+			name: "spanner_offset_max_int32",
+			info: &pbv2.Pagination{
+				Info: []*pbv2.Pagination_DataSourceInfo{
+					{
+						Id: "spanner",
+						DataSourceInfo: &pbv2.Pagination_DataSourceInfo_SpannerInfo{
+							SpannerInfo: &pbv2.SpannerInfo{Offset: math.MaxInt32},
+						},
+					},
+				},
+			},
+		},
+		{
 			name: "negative_nested_bigtable_item",
 			info: &pbv2.Pagination{
 				Info: []*pbv2.Pagination_DataSourceInfo{
@@ -435,6 +462,42 @@ func TestDecodeNextToken_TamperedCursorValidation(t *testing.T) {
 	})
 	if err == nil {
 		t.Error("validatePagination(nil BigtableInfo) = nil, want error")
+	}
+}
+
+func TestDecodeNextToken_MaxSpannerOffsetAllowed(t *testing.T) {
+	tests := []struct {
+		name   string
+		offset int32
+	}{
+		{name: "zero", offset: 0},
+		{name: "exact_max", offset: MaxSpannerOffset},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			want := &pbv2.Pagination{
+				Info: []*pbv2.Pagination_DataSourceInfo{
+					{
+						Id: "spanner",
+						DataSourceInfo: &pbv2.Pagination_DataSourceInfo_SpannerInfo{
+							SpannerInfo: &pbv2.SpannerInfo{Offset: tc.offset},
+						},
+					},
+				},
+			}
+			token, err := util.EncodeProto(want)
+			if err != nil {
+				t.Fatalf("EncodeProto() unexpected error: %v", err)
+			}
+			got, err := DecodeNextToken(token)
+			if err != nil {
+				t.Fatalf("DecodeNextToken(%d) unexpected error: %v", tc.offset, err)
+			}
+			if diff := cmp.Diff(want, got, protocmp.Transform()); diff != "" {
+				t.Errorf("DecodeNextToken(%d) mismatch (-want +got):\n%s", tc.offset, diff)
+			}
+		})
 	}
 }
 

@@ -131,3 +131,57 @@ func TestNodeFetchAll(t *testing.T) {
 		})
 	}
 }
+
+func TestHashedID(t *testing.T) {
+	tests := []struct {
+		name       string
+		sourceType DataSourceType
+		rawID      string
+		otherRawID string
+		wantPrefix string
+	}{
+		{
+			name:       "spanner database uri",
+			sourceType: TypeSpanner,
+			rawID:      "projects/datcom-store/instances/dc-graph-prod/databases/dc_graph",
+			otherRawID: "projects/datcom-store/instances/dc-graph-staging/databases/dc_graph",
+			wantPrefix: "spanner-",
+		},
+		{
+			name:       "remote mixer url",
+			sourceType: TypeRemote,
+			rawID:      "https://api.datacommons.org",
+			otherRawID: "https://staging.api.datacommons.org",
+			wantPrefix: "remote-",
+		},
+		{
+			name:       "sql path",
+			sourceType: TypeSQL,
+			rawID:      "sqlite-../../test/sqlquery/key_value/datacommons.db",
+			otherRawID: "mysql-datcom-store:us-central1:dc-sql",
+			wantPrefix: "sql-",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got := HashedID(tc.sourceType, tc.rawID)
+			if !strings.HasPrefix(got, tc.wantPrefix) {
+				t.Errorf("HashedID(%q, %q) = %q, want prefix %q", tc.sourceType, tc.rawID, got, tc.wantPrefix)
+			}
+			hashPart := strings.TrimPrefix(got, tc.wantPrefix)
+			if len(hashPart) != 8 {
+				t.Errorf("HashedID(%q, %q) hash suffix %q has len %d, want 8", tc.sourceType, tc.rawID, hashPart, len(hashPart))
+			}
+			if strings.Contains(got, tc.rawID) {
+				t.Errorf("HashedID(%q, %q) = %q leaked raw ID", tc.sourceType, tc.rawID, got)
+			}
+			if again := HashedID(tc.sourceType, tc.rawID); again != got {
+				t.Errorf("HashedID() not deterministic: %q != %q", again, got)
+			}
+			if other := HashedID(tc.sourceType, tc.otherRawID); other == got {
+				t.Errorf("HashedID() collided for distinct inputs %q and %q: %q", tc.rawID, tc.otherRawID, got)
+			}
+		})
+	}
+}

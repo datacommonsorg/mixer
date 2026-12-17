@@ -54,52 +54,6 @@ backend:
 
 usage:
   rules:
-  # V0 APIs can be called without an API Key.
-  # This will be removed once the V0 users are fully migrated.
-  - selector: "datacommons.Mixer.GetStats"
-    allow_unregistered_calls: true
-  - selector: "datacommons.Mixer.GetStatSetSeries"
-    allow_unregistered_calls: true
-  - selector: "datacommons.Mixer.GetStatSetWithinPlace"
-    allow_unregistered_calls: true
-  - selector: "datacommons.Mixer.GetStatSetWithinPlaceAll"
-    allow_unregistered_calls: true
-  - selector: "datacommons.Mixer.GetStatSet"
-    allow_unregistered_calls: true
-  - selector: "datacommons.Mixer.GetStatSetSeriesWithinPlace"
-    allow_unregistered_calls: true
-  - selector: "datacommons.Mixer.GetLocationsRankings"
-    allow_unregistered_calls: true
-  - selector: "datacommons.Mixer.GetRelatedLocations"
-    allow_unregistered_calls: true
-  - selector: "datacommons.Mixer.GetPlacePageData"
-    allow_unregistered_calls: true
-  - selector: "datacommons.Mixer.Search"
-    allow_unregistered_calls: true
+  # # Only allow /version without an API key; all other RPCs require one.
   - selector: "datacommons.Mixer.GetVersion"
-    allow_unregistered_calls: true
-  - selector: "datacommons.Mixer.GetPlaceStatDateWithinPlace"
-    allow_unregistered_calls: true
-  - selector: "datacommons.Mixer.GetStatDateWithinPlace"
-    allow_unregistered_calls: true
-  - selector: "datacommons.Mixer.GetStatVarGroup"
-    allow_unregistered_calls: true
-  - selector: "datacommons.Mixer.GetStatVarGroupNode"
-    allow_unregistered_calls: true
-  - selector: "datacommons.Mixer.GetStatVarPath"
-    allow_unregistered_calls: true
-  - selector: "datacommons.Mixer.SearchStatVar"
-    allow_unregistered_calls: true
-  - selector: "datacommons.Mixer.GetStatVarSummary"
-    allow_unregistered_calls: true
-  - selector: "datacommons.Mixer.CompareEntities"
-    allow_unregistered_calls: true
-  - selector: "datacommons.Mixer.ResolveEntities"
-    allow_unregistered_calls: true
-  - selector: "datacommons.Mixer.ResolveCoordinates"
-    allow_unregistered_calls: true
-  - selector: "datacommons.Mixer.ResolveIds"
-    allow_unregistered_calls: true
-  # TODO(/v2/resolve cleanup): Delete the following lines to always require an api key for /v2/resolve.
-  - selector: "datacommons.Mixer.V2Resolve"
     allow_unregistered_calls: true

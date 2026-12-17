@@ -26,6 +26,7 @@ import (
 	sdmxpb "github.com/datacommonsorg/mixer/internal/proto/sdmx"
 	pbv1 "github.com/datacommonsorg/mixer/internal/proto/v1"
 	pbv2 "github.com/datacommonsorg/mixer/internal/proto/v2"
+	"github.com/datacommonsorg/mixer/internal/server/datasource"
 	"github.com/datacommonsorg/mixer/internal/server/resource"
 
 	"github.com/datacommonsorg/mixer/internal/util"
@@ -47,7 +48,7 @@ func NewRemoteClient(metadata *resource.Metadata) (*RemoteClient, error) {
 	return &RemoteClient{
 		metadata:   metadata,
 		httpClient: &http.Client{},
-		id:         metadata.RemoteMixerDomain,
+		id:         datasource.HashedID(datasource.TypeRemote, metadata.RemoteMixerDomain),
 	}, nil
 }
 
