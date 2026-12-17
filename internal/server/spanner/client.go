@@ -84,9 +84,6 @@ type spannerDatabaseClient struct {
 	// For mocking in tests.
 	updateTimestamp func(context.Context) error
 
-	// Flag to control query logic for IngestionHistory table.
-	useNewIngestionHistorySchema bool
-
 	// Logging/State tracking for the timestamp poller.
 	tracker *stalenessTracker
 
@@ -97,20 +94,18 @@ type spannerDatabaseClient struct {
 // SpannerClientOptions holds optional configuration settings and feature toggles for SpannerClient.
 type SpannerClientOptions struct {
 	DatabaseOverride             string
-	UseNewIngestionHistorySchema bool
 	QueryConfig                  QueryConfig
 	SpannerEmulatorCompatibility bool
 }
 
 // newSpannerDatabaseClient creates a new spannerDatabaseClient that builds its
 // observation queries with queryBuilder.
-func newSpannerDatabaseClient(client *spanner.Client, opts *SpannerClientOptions, queryConfig QueryConfig, queryBuilder *observationQueryBuilder) *spannerDatabaseClient {
+func newSpannerDatabaseClient(client *spanner.Client, queryConfig QueryConfig, queryBuilder *observationQueryBuilder) *spannerDatabaseClient {
 	sc := &spannerDatabaseClient{
-		client:                       client,
-		queryConfig:                  queryConfig,
-		queryBuilder:                 queryBuilder,
-		useNewIngestionHistorySchema: opts.UseNewIngestionHistorySchema,
-		tracker:                      newStalenessTracker(noChangeLogThreshold, failureLogThreshold),
+		client:       client,
+		queryConfig:  queryConfig,
+		queryBuilder: queryBuilder,
+		tracker:      newStalenessTracker(noChangeLogThreshold, failureLogThreshold),
 	}
 
 	// Set an initial timestamp synchronously before starting the background loop.
@@ -201,7 +196,7 @@ func NewSpannerClient(ctx context.Context, spannerConfigYaml string, opts *Spann
 	if err != nil {
 		return nil, fmt.Errorf("failed to create spannerDatabaseClient: %w", err)
 	}
-	return newSpannerDatabaseClient(client, opts, queryConfig, queryBuilder), nil
+	return newSpannerDatabaseClient(client, queryConfig, queryBuilder), nil
 }
 
 // createSpannerClient creates the database name string and initializes the Spanner client.

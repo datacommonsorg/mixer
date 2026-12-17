@@ -52,8 +52,6 @@ type Flags struct {
 	// Whether to default indicator resolution to Spanner.
 	// If false, default requests go to legacy remote service.
 	EnableSpannerSearchEmbeddings bool `yaml:"EnableSpannerSearchEmbeddings"`
-	// Whether to use the new IngestionHistory schema with Timestamp.
-	UseNewIngestionHistorySchema bool `yaml:"UseNewIngestionHistorySchema"`
 	// Child place types whose core Observation and Node contained-in-place queries should filter by ancestor before type.
 	ContainedInPlaceAncestorFirstTypes []string `yaml:"ContainedInPlaceAncestorFirstTypes"`
 	// Child place types eligible for a TimeSeriesByEntity1 range scan in core contained-in-place observation queries.
@@ -84,7 +82,6 @@ func setDefaultValues() *Flags {
 		EnableSDMXDataApi:                              false,
 		SDMXRemotePlaceExpansionLimit:                  10000,
 		EnableSpannerSearchEmbeddings:                  false,
-		UseNewIngestionHistorySchema:                   false,
 		ContainedInPlaceAncestorFirstTypes:             []string{"Place"},
 		ContainedInPlacePreferTimeSeriesScanPlaceTypes: []string{"Place"},
 		ContainedInPlaceEntityScanMinVariables:         50,

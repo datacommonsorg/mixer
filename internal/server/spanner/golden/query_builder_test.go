@@ -226,6 +226,24 @@ func TestGetKeyValueStoreQuery(t *testing.T) {
 	}
 }
 
+func TestGetCompletionTimestampQuery(t *testing.T) {
+	t.Parallel()
+
+	stmt := spanner.GetCompletionTimestampQuery()
+	if stmt == nil {
+		t.Fatal("GetCompletionTimestampQuery returned nil statement")
+	}
+	if !strings.Contains(stmt.SQL, "MIN(CreationTimestamp) AS StalenessTimestamp") || !strings.Contains(stmt.SQL, "Status = 'SUCCESS'") {
+		t.Errorf("GetCompletionTimestampQuery() SQL = %q, want IngestionHistory staleness query using CreationTimestamp and Status", stmt.SQL)
+	}
+	if strings.Contains(stmt.SQL, "IngestionFailure") {
+		t.Errorf("GetCompletionTimestampQuery() SQL = %q, must not reference legacy IngestionFailure column", stmt.SQL)
+	}
+	if len(stmt.Params) != 0 {
+		t.Errorf("GetCompletionTimestampQuery() Params = %v, want empty", stmt.Params)
+	}
+}
+
 func TestGetEventCollectionDateQuery(t *testing.T) {
 	t.Parallel()
 

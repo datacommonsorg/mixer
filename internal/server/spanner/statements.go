@@ -22,9 +22,7 @@ import (
 
 // SQL / GQL statements executed by the SpannerClient
 var statements = struct {
-	// Fetch latest CompletionTimestamp from IngestionHistory table (legacy schema).
-	getCompletionTimestamp string
-	// Fetch latest CompletionTimestamp from IngestionHistory table with run protection (new schema).
+	// Fetch staleness timestamp from IngestionHistory table with run protection.
 	getIngestionHistoryTimestamp string
 	// Filter by single parameter value.
 	getParam string
@@ -119,15 +117,6 @@ var statements = struct {
 	// Check existence of variable groups against sources.
 	checkGroupSourceExistence string
 }{
-	getCompletionTimestamp: `		SELECT
-			CompletionTimestamp
-		FROM
-			IngestionHistory
-		WHERE
-			IngestionFailure = FALSE
-		ORDER BY 
-			CompletionTimestamp DESC
-		LIMIT 1`,
 	getIngestionHistoryTimestamp: `		SELECT MIN(CreationTimestamp) AS StalenessTimestamp
 FROM IngestionHistory
 WHERE (
