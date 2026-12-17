@@ -9,3 +9,4 @@ flags:
   UseNewIngestionHistorySchema: true
   V2DivertFraction: 1.0
   UseMaterializedLinkedEdge: true
+  EnableMcpV2: true
