@@ -16,9 +16,9 @@ package server
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
-	"strings"
 	"testing"
 	"time"
 
@@ -36,50 +36,70 @@ import (
 type versionTimestampProvider struct {
 	timestamp time.Time
 	err       error
+	expired   bool
 }
 
 func (p *versionTimestampProvider) SpannerStalenessTimestamp() (time.Time, error) {
 	return p.timestamp, p.err
 }
 
-func TestGetVersionSpannerStalenessTimestamp(t *testing.T) {
-	want := time.Date(2026, time.July, 29, 10, 21, 34, 123456000, time.UTC)
-	server := newVersionTestServer(&versionTimestampProvider{timestamp: want})
-
-	got, err := server.GetVersion(context.Background(), &pb.GetVersionRequest{})
-	if err != nil {
-		t.Fatalf("GetVersion() error = %v", err)
-	}
-	if got.GetSpannerStalenessTimestamp() == nil || !got.GetSpannerStalenessTimestamp().AsTime().Equal(want) {
-		t.Fatalf("GetVersion().spanner_staleness_timestamp = %v, want %v", got.GetSpannerStalenessTimestamp(), want)
-	}
-
-	jsonResponse, err := protojson.Marshal(got)
-	if err != nil {
-		t.Fatalf("protojson.Marshal() error = %v", err)
-	}
-	wantJSON := `"spannerStalenessTimestamp":"2026-07-29T10:21:34.123456Z"`
-	if !strings.Contains(string(jsonResponse), wantJSON) {
-		t.Fatalf("GetVersion() JSON = %s, want field %s", jsonResponse, wantJSON)
-	}
+func (p *versionTimestampProvider) IsStalenessTimestampExpired(ts time.Time) bool {
+	return p.expired && ts.Equal(p.timestamp)
 }
 
-func TestGetVersionOmitsUnavailableSpannerStalenessTimestamp(t *testing.T) {
+// spannerReadStatus holds the Spanner read status fields of the GetVersion JSON response.
+type spannerReadStatus struct {
+	Mode      string `json:"spannerReadMode"`
+	Timestamp string `json:"spannerStalenessTimestamp"`
+}
+
+// Test: GetVersion reports the Spanner read mode and staleness timestamp.
+// Situation: The Spanner provider is missing, has no pinned timestamp, has an active pinned timestamp, or has an expired pinned timestamp.
+// Expectation: The JSON response has the matching spannerReadMode and spannerStalenessTimestamp, and omits fields that are unset.
+func TestGetVersionSpannerReadStatus(t *testing.T) {
+	ts := time.Date(2026, time.July, 29, 10, 21, 34, 123456000, time.UTC)
+	const tsJSON = "2026-07-29T10:21:34.123456Z"
+
 	for _, tc := range []struct {
 		name     string
 		provider SpannerStalenessTimestampProvider
+		want     spannerReadStatus
 	}{
-		{name: "missing provider"},
-		{name: "timestamp error", provider: &versionTimestampProvider{err: errors.New("timestamp unavailable")}},
+		{
+			name: "missing provider",
+			want: spannerReadStatus{},
+		},
+		{
+			name:     "no pinned timestamp",
+			provider: &versionTimestampProvider{err: errors.New("timestamp unavailable")},
+			want:     spannerReadStatus{Mode: "LIVE"},
+		},
+		{
+			name:     "active pinned timestamp",
+			provider: &versionTimestampProvider{timestamp: ts},
+			want:     spannerReadStatus{Mode: "STALE_TIMESTAMP", Timestamp: tsJSON},
+		},
+		{
+			name:     "expired pinned timestamp",
+			provider: &versionTimestampProvider{timestamp: ts, expired: true},
+			want:     spannerReadStatus{Mode: "EXPIRED_TIMESTAMP_LIVE_FALLBACK", Timestamp: tsJSON},
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			server := newVersionTestServer(tc.provider)
-			got, err := server.GetVersion(context.Background(), &pb.GetVersionRequest{})
+			resp, err := newVersionTestServer(tc.provider).GetVersion(context.Background(), &pb.GetVersionRequest{})
 			if err != nil {
 				t.Fatalf("GetVersion() error = %v", err)
 			}
-			if got.GetSpannerStalenessTimestamp() != nil {
-				t.Fatalf("GetVersion().spanner_staleness_timestamp = %v, want nil", got.GetSpannerStalenessTimestamp())
+			jsonResponse, err := protojson.Marshal(resp)
+			if err != nil {
+				t.Fatalf("protojson.Marshal() error = %v", err)
+			}
+			var got spannerReadStatus
+			if err := json.Unmarshal(jsonResponse, &got); err != nil {
+				t.Fatalf("json.Unmarshal() error = %v", err)
+			}
+			if diff := cmp.Diff(tc.want, got); diff != "" {
+				t.Errorf("GetVersion() Spanner read status mismatch (-want +got):\n%s", diff)
 			}
 		})
 	}
