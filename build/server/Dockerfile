@@ -77,11 +77,8 @@ COPY --from=builder /go/bin/mixer /go/bin/mixer
 COPY --from=builder /go/bin/tools/clearcache /go/bin/tools/clearcache
 COPY --from=builder /bin/grpc_health_probe /bin/grpc_health_probe
 
-# Runtime config files resolved relative to /mixer/internal/... via runtime.Caller(0).
-COPY --from=builder /mixer/internal/translator/table_types.json /mixer/internal/translator/table_types.json
-COPY --from=builder /mixer/internal/server/resource/synonyms.json /mixer/internal/server/resource/synonyms.json
-COPY --from=builder /mixer/internal/server/spanner/spanner_config/ /mixer/internal/server/spanner/spanner_config/
-COPY --from=builder /mixer/internal/util/resource/place_types.yaml /mixer/internal/util/resource/place_types.yaml
+# Copy internal/ so runtime config files resolved via runtime.Caller(0) stay available.
+COPY --from=builder /mixer/internal /mixer/internal
 
 # Configure non-root user (UID/GID 10001) with read-only permissions.
 RUN addgroup -g 10001 appuser && \
