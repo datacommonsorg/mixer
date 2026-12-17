@@ -20,7 +20,9 @@
 # Usage: ./scripts/push_image.sh <TAG>
 #
 # Arguments:
-#   TAG (Required): Descriptive image tag to push (prefer dev-* by convention).
+#   TAG (Required): Descriptive image tag starting with "dev-" (e.g. dev-my-feature).
+#                   The dev- prefix keeps manual builds isolated from Cloud Deploy
+#                   pipelines, which filter out dev-* tags when selecting CI SHAs.
 #
 # Example:
 #   ./scripts/push_image.sh dev-my-feature
@@ -32,7 +34,7 @@ set -e
 
 if [[ $# -ne 1 || -z "$1" ]]; then
   echo "Usage: $0 <TAG>" >&2
-  echo "  TAG (required): Descriptive image tag (prefer dev-* by convention, e.g. dev-my-feature)." >&2
+  echo "  TAG (required): Descriptive image tag starting with 'dev-' (e.g. dev-my-feature)." >&2
   exit 1
 fi
 
@@ -43,15 +45,8 @@ cd "$ROOT"
 
 TAG="$1"
 
-case "$TAG" in
-  latest|cicd|stable)
-    echo "Error: Tag '$TAG' is reserved for CI/CD. Use a custom tag (for example, dev-<name>)." >&2
-    exit 1
-    ;;
-esac
-
-if [[ "$TAG" =~ ^[0-9a-fA-F]{7,40}$ ]]; then
-  echo "Error: Tag '$TAG' looks like a bare commit SHA reserved for CI/CD. Prefix it with 'dev-' (for example, dev-$TAG)." >&2
+if [[ ! "$TAG" =~ ^dev-.+ ]]; then
+  echo "Error: Tag '$TAG' must start with 'dev-' (for example, dev-my-feature)." >&2
   exit 1
 fi
 

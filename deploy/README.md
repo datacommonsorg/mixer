@@ -22,7 +22,7 @@ To deploy changes to the Mixer dev instance, follow these steps:
     ```bash
     ./scripts/push_image.sh dev-my-feature
     ```
-    *Note: Pass a descriptive custom tag (prefer `dev-*` by convention). This script pushes to `datcom-ci` and uses `build/ci/cloudbuild.manual_push_image.yaml`.*
+    *Note: The tag must start with `dev-`. This script pushes to `datcom-ci` and uses `build/ci/cloudbuild.manual_push_image.yaml`.*
 
     * The image gets uploaded here: https://pantheon.corp.google.com/artifacts/docker/datcom-ci/us/gcr.io/datacommons-mixer?project=datcom-ci
     * And the gRPC descriptor gets uploaded here: https://pantheon.corp.google.com/storage/browser/datcom-mixer-grpc/mixer-grpc?project=datcom-ci

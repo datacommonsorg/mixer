@@ -24,7 +24,6 @@ WORKDIR /mixer
 
 # Install protoc and Go protobuf plugins.
 RUN apk update && \
-    apk upgrade --no-cache && \
     apk add --no-cache protobuf-dev && \
     go install google.golang.org/protobuf/cmd/protoc-gen-go@v${PROTOC_GEN_GO_VERSION} && \
     go install google.golang.org/grpc/cmd/protoc-gen-go-grpc@v${PROTOC_GEN_GO_GRPC_VERSION}
