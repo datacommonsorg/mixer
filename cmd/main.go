@@ -240,9 +240,8 @@ func main() {
 
 		var err error
 		spannerClient, err = spanner.NewSpannerClient(ctx, *spannerGraphInfo, &spanner.SpannerClientOptions{
-			DatabaseOverride:             flags.SpannerGraphDatabase,
-			UseNewIngestionHistorySchema: flags.UseNewIngestionHistorySchema,
-			QueryConfig:                  queryConfig,
+			DatabaseOverride: flags.SpannerGraphDatabase,
+			QueryConfig:      queryConfig,
 		})
 		if err != nil {
 			slog.Error("Failed to create Spanner client", "error", err)

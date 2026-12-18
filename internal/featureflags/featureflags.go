@@ -43,8 +43,6 @@ type Flags struct {
 	EnableSDMXDataApi bool `yaml:"EnableSDMXDataApi"`
 	// Maximum number of unique places returned by one remote SDMX containedInPlace+ expansion.
 	SDMXRemotePlaceExpansionLimit int `yaml:"SDMXRemotePlaceExpansionLimit"`
-	// Whether to use the new IngestionHistory schema with Timestamp.
-	UseNewIngestionHistorySchema bool `yaml:"UseNewIngestionHistorySchema"`
 	// Child place types whose core Observation and Node contained-in-place queries should filter by ancestor before type.
 	ContainedInPlaceAncestorFirstTypes []string `yaml:"ContainedInPlaceAncestorFirstTypes"`
 	// Child place types eligible for a TimeSeriesByEntity1 range scan in core contained-in-place observation queries.
@@ -70,7 +68,6 @@ func setDefaultValues() *Flags {
 		UseStatisticalCalculation:                      false,
 		EnableSDMXDataApi:                              false,
 		SDMXRemotePlaceExpansionLimit:                  10000,
-		UseNewIngestionHistorySchema:                   false,
 		ContainedInPlaceAncestorFirstTypes:             []string{"Place"},
 		ContainedInPlacePreferTimeSeriesScanPlaceTypes: []string{"Place"},
 		ContainedInPlaceEntityScanMinVariables:         50,
