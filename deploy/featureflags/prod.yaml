@@ -6,7 +6,6 @@ flags:
   SpannerGraphDatabase: projects/datcom-store/instances/dc-graph-prod/databases/dc_graph
   UseSpannerGraph: true
   EnableSDMXDataApi: true
-  UseNewIngestionHistorySchema: true
   V2DivertFraction: 1.0
   UseMaterializedLinkedEdge: true
   EnableMcpV2: true
