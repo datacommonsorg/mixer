@@ -701,7 +701,7 @@ func (sc *spannerDatabaseClient) fetchAndUpdateTimestamp(ctx context.Context) er
 	defer cancel()
 
 	startTime := time.Now()
-	iter := sc.client.Single().Query(queryCtx, *GetCompletionTimestampQuery())
+	iter := sc.client.Single().Query(queryCtx, *GetStalenessTimestampQuery())
 	defer iter.Stop()
 	row, err := iter.Next()
 

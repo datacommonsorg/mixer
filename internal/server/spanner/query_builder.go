@@ -104,11 +104,11 @@ func handleLangOperator(prefix string, langs []string, params map[string]interfa
 	return strings.Join(parts, " OR ")
 }
 
-// GetCompletionTimestampQuery builds the query that reads the Spanner staleness
+// GetStalenessTimestampQuery builds the query that reads the Spanner staleness
 // timestamp from IngestionHistory.
-func GetCompletionTimestampQuery() *spanner.Statement {
+func GetStalenessTimestampQuery() *spanner.Statement {
 	return &spanner.Statement{
-		SQL: statements.getIngestionHistoryTimestamp,
+		SQL: statements.getStalenessTimestamp,
 	}
 }
 

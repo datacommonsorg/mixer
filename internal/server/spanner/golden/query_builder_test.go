@@ -226,21 +226,21 @@ func TestGetKeyValueStoreQuery(t *testing.T) {
 	}
 }
 
-func TestGetCompletionTimestampQuery(t *testing.T) {
+func TestGetStalenessTimestampQuery(t *testing.T) {
 	t.Parallel()
 
-	stmt := spanner.GetCompletionTimestampQuery()
+	stmt := spanner.GetStalenessTimestampQuery()
 	if stmt == nil {
-		t.Fatal("GetCompletionTimestampQuery returned nil statement")
+		t.Fatal("GetStalenessTimestampQuery returned nil statement")
 	}
 	if !strings.Contains(stmt.SQL, "MIN(CreationTimestamp) AS StalenessTimestamp") || !strings.Contains(stmt.SQL, "Status = 'SUCCESS'") {
-		t.Errorf("GetCompletionTimestampQuery() SQL = %q, want IngestionHistory staleness query using CreationTimestamp and Status", stmt.SQL)
+		t.Errorf("GetStalenessTimestampQuery() SQL = %q, want IngestionHistory staleness query using CreationTimestamp and Status", stmt.SQL)
 	}
 	if strings.Contains(stmt.SQL, "IngestionFailure") {
-		t.Errorf("GetCompletionTimestampQuery() SQL = %q, must not reference legacy IngestionFailure column", stmt.SQL)
+		t.Errorf("GetStalenessTimestampQuery() SQL = %q, must not reference legacy IngestionFailure column", stmt.SQL)
 	}
 	if len(stmt.Params) != 0 {
-		t.Errorf("GetCompletionTimestampQuery() Params = %v, want empty", stmt.Params)
+		t.Errorf("GetStalenessTimestampQuery() Params = %v, want empty", stmt.Params)
 	}
 }
 
