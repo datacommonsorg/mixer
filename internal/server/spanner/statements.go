@@ -22,10 +22,8 @@ import (
 
 // SQL / GQL statements executed by the SpannerClient
 var statements = struct {
-	// Fetch latest CompletionTimestamp from IngestionHistory table (legacy schema).
-	getCompletionTimestamp string
-	// Fetch latest CompletionTimestamp from IngestionHistory table with run protection (new schema).
-	getIngestionHistoryTimestamp string
+	// Fetch staleness timestamp from IngestionHistory table with run protection.
+	getStalenessTimestamp string
 	// Filter by single parameter value.
 	getParam string
 	// Filter by multiple parameter values.
@@ -119,30 +117,20 @@ var statements = struct {
 	// Check existence of variable groups against sources.
 	checkGroupSourceExistence string
 }{
-	getCompletionTimestamp: `		SELECT
-			CompletionTimestamp
-		FROM
-			IngestionHistory
-		WHERE
-			IngestionFailure = FALSE
-		ORDER BY 
-			CompletionTimestamp DESC
-		LIMIT 1`,
-	getIngestionHistoryTimestamp: `		SELECT MIN(CreationTimestamp) AS StalenessTimestamp
+	getStalenessTimestamp: `		SELECT MIN(CreationTimestamp) AS StalenessTimestamp
 FROM IngestionHistory
 WHERE (
   -- Check if a successful run has ever occurred
   SELECT MAX(CompletionTimestamp)
   FROM IngestionHistory
   WHERE Status = 'SUCCESS'
-) IS NULL 
+) IS NULL
 -- If a success exists, only grab runs created after it
 OR CreationTimestamp > (
   SELECT MAX(CompletionTimestamp)
   FROM IngestionHistory
   WHERE Status = 'SUCCESS'
-);
-`,
+);`,
 	getParams: `IN UNNEST(@%s)`,
 	getPropsBySubjectID: `		GRAPH DCGraph MATCH (m:Node
 		WHERE m.subject_id %[1]s)-[e:Edge%[2]s]->

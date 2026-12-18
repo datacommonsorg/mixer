@@ -337,12 +337,26 @@ func seedEmulatorDatabase(ctx context.Context, databaseName string) error {
 		return fmt.Errorf("seed emulator data: %w", err)
 	}
 
-	_, err = client.Apply(ctx, []*spanner.Mutation{spanner.Insert("IngestionHistory",
+	seedTS, err := client.Apply(ctx, []*spanner.Mutation{spanner.Insert("IngestionHistory",
 		[]string{"WorkflowExecutionID", "CreationTimestamp", "CompletionTimestamp", "IngestionFailure", "Status"},
 		[]interface{}{"emulator-seed", spanner.CommitTimestamp, spanner.CommitTimestamp, false, "SUCCESS"},
 	)})
 	if err != nil {
 		return fmt.Errorf("record emulator ingestion: %w", err)
+	}
+	// Record a subsequent pending run so the IngestionHistory staleness query
+	// pins reads to a commit timestamp after all seeded rows. Without a row
+	// created after the latest SUCCESS, the query returns NULL and Mixer falls
+	// back to a 15s exact-staleness read that predates the newly seeded database.
+	pendingTS, err := client.Apply(ctx, []*spanner.Mutation{spanner.Insert("IngestionHistory",
+		[]string{"WorkflowExecutionID", "CreationTimestamp", "Status"},
+		[]interface{}{"emulator-pending", spanner.CommitTimestamp, "PENDING"},
+	)})
+	if err != nil {
+		return fmt.Errorf("record pending emulator ingestion: %w", err)
+	}
+	if !pendingTS.After(seedTS) {
+		return fmt.Errorf("pending emulator ingestion timestamp %v is not after seed timestamp %v", pendingTS, seedTS)
 	}
 	return nil
 }

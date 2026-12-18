@@ -97,7 +97,9 @@ lines delimit statements, and blank lines inside a statement are unsupported.
 Full-line `--` comments are ignored; inline comments are unsupported.
 All nodes, edges, time series, and observations are committed first. A
 successful `IngestionHistory` row is then committed with Spanner commit
-timestamps so Mixer reads a timestamp containing the complete fixture.
+timestamps, followed by a separate `PENDING` row so Mixer's staleness query
+pins reads to a timestamp containing the complete fixture instead of returning
+`NULL` and falling back to a 15-second exact-staleness read.
 
 ### Update only emulator-test goldens:
 
