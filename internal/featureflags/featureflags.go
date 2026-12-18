@@ -55,8 +55,6 @@ type Flags struct {
 	BulkSVGBuildRightNodes []string `yaml:"BulkSVGBuildRightNodes"`
 	// Use materialized LinkedEdge table.
 	UseMaterializedLinkedEdge bool `yaml:"UseMaterializedLinkedEdge"`
-	// Whether to mount MCP v2 at /mcp/v2 and serve it as the default /mcp version.
-	EnableMcpV2 bool `yaml:"EnableMcpV2"`
 }
 
 // setDefaultValues creates a new Flags struct with default values.
@@ -76,7 +74,6 @@ func setDefaultValues() *Flags {
 		ContainedInPlaceEntityScanMinVariables:         50,
 		BulkSVGBuildRightNodes:                         []string{"dc/g/Root"},
 		UseMaterializedLinkedEdge:                      false,
-		EnableMcpV2:                                    false,
 	}
 }
 
