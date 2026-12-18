@@ -4,4 +4,3 @@ flags:
   UseSpannerGraph: true
   EnableSDMXDataApi: true
   EnableEmbeddingsResolver: false
-  UseNewIngestionHistorySchema: true
