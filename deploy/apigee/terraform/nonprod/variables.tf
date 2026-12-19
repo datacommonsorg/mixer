@@ -87,3 +87,9 @@ variable "auth_backend_service_id" {
 variable "auth_callback_backend_service_id" {
   type = string
 }
+
+variable "activate_static_nat" {
+  description = "Set false to reserve the Apigee NAT IP without activating; flip to true after Mixer Cloud Armor allowlist is attached."
+  type        = bool
+  default     = false
+}

@@ -14,3 +14,5 @@ cloud_armor_waf_preview = true
 auth_hostname                    = "staging.auth.datacommons.org"
 auth_backend_service_id          = "projects/datcom-auth-staging/global/backendServices/datcom-auth-backend"
 auth_callback_backend_service_id = "projects/datcom-auth-staging/global/backendServices/datcom-auth-callback-backend"
+
+activate_static_nat = false
