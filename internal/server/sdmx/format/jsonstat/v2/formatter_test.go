@@ -2,6 +2,7 @@ package jsonstatv2
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 
 	sdmxpb "github.com/datacommonsorg/mixer/internal/proto/sdmx"
@@ -135,6 +136,37 @@ func TestJSONStatFormatterIndexesTimePeriodByShapePosition(t *testing.T) {
 
 	if diff := cmp.Diff([]interface{}{float64(1), float64(3), float64(2), float64(4)}, got["value"]); diff != "" {
 		t.Fatalf("value mismatch (-want +got):\n%s", diff)
+	}
+}
+
+func TestJSONStatFormatterPreservesSignificantFigures(t *testing.T) {
+	formatter := &JSONStatFormatter{}
+	output, err := formatter.Format(testSdmxResult(
+		nil,
+		[]*sdmxpb.SdmxTimeSeries{
+			{
+				Dimensions: map[string]string{
+					datacommons.ComponentVariableMeasured: "Count_Person",
+					datacommons.ComponentObservationAbout: "country/USA",
+					datacommons.ComponentProvenance:       "dc/base",
+				},
+				Points: []*sdmxpb.SdmxDataPoint{
+					{TimePeriod: "2020", ObservationValue: "1.50"},
+					{TimePeriod: "2021", ObservationValue: "0.00120"},
+					{TimePeriod: "2022", ObservationValue: "12345678901234567"},
+				},
+			},
+		},
+	))
+	if err != nil {
+		t.Fatalf("Format() error = %v", err)
+	}
+
+	// Verify exact numeric tokens appear unquoted in the JSON output.
+	wantValueSlice := `"value":[1.50,0.00120,12345678901234567]`
+	compact := strings.ReplaceAll(strings.ReplaceAll(output, "\n", ""), " ", "")
+	if !strings.Contains(compact, wantValueSlice) {
+		t.Fatalf("Format() output missing exact numeric tokens %s:\n%s", wantValueSlice, output)
 	}
 }
 
