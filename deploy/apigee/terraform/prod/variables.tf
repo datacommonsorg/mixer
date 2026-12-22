@@ -78,3 +78,9 @@ variable "cloud_armor_waf_preview" {
   type    = bool
   default = true
 }
+
+variable "activate_static_nat" {
+  description = "Set false to reserve the Apigee NAT IP without activating; flip to true after Mixer Cloud Armor allowlist is attached."
+  type        = bool
+  default     = false
+}
