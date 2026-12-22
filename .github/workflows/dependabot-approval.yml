@@ -9,6 +9,7 @@ jobs:
   dependabot:
     runs-on: ubuntu-latest
     permissions:
+      contents: write
       pull-requests: write
     if: github.event.pull_request.user.login == 'dependabot[bot]'
     steps:
@@ -21,8 +22,8 @@ jobs:
           steps.dependabot-metadata.outputs.update-type == 'version-update:semver-patch' ||
           steps.dependabot-metadata.outputs.update-type == 'version-update:semver-minor'
         run: |
-          gh pr merge --auto --squash "$PR_URL"
-          gh pr review $PR_URL --approve -b "Approving pull request because it includes a **patch or minor update**"
+          gh pr review "$PR_URL" --approve -b "Approving pull request because it includes a **patch or minor update**"
+          gh pr merge --auto "$PR_URL"
         env:
           GH_TOKEN: ${{secrets.GITHUB_TOKEN}}
           PR_URL: ${{github.event.pull_request.html_url}}
