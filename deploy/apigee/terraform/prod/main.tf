@@ -16,15 +16,13 @@ module "apigee" {
   source     = "github.com/terraform-google-modules/cloud-foundation-fabric//modules/apigee"
   project_id = var.project_id
   envgroups = {
-    api  = [var.api_hostname]
-    nl   = [var.nl_api_hostname]
+    api = [var.api_hostname]
   }
   environments = {
     main = {
       display_name = "main"
       envgroups = [
         "api",
-        "nl",
       ]
       type = "COMPREHENSIVE"
     }
@@ -36,12 +34,6 @@ module "apigee" {
       environments = ["main"]
     }
   }
-  endpoint_attachments = {
-    nl-backend = {
-      region             = "us-central1"
-      service_attachment = "projects/${var.nl_psc_project}/regions/us-central1/serviceAttachments/${var.nl_psc_service_name}"
-    }
-  }
 }
 
 resource "apigee_proxy" "api" {
@@ -51,6 +43,7 @@ resource "apigee_proxy" "api" {
   bundle_hash = filebase64sha256(".tmp/api.zip")
 }
 
+# Kept undeployed because `datacommons-nl-api` still references it.
 resource "apigee_proxy" "nl" {
   count       = var.include_proxies ? 1 : 0
   name        = "nl"
@@ -64,13 +57,6 @@ resource "apigee_proxy_deployment" "main-api" {
   environment_name = "main"
   revision         = apigee_proxy.api[0].revision # Deploy latest
   service_account  = var.deployment_service_account
-}
-
-resource "apigee_proxy_deployment" "main-nl" {
-  count            = var.include_proxies ? 1 : 0
-  proxy_name       = apigee_proxy.nl[0].name
-  environment_name = "main"
-  revision         = apigee_proxy.nl[0].revision # Deploy latest
 }
 
 resource "apigee_product" "datacommons-api" {
@@ -92,17 +78,19 @@ resource "apigee_product" "datacommons-api" {
   }
 }
 
+# Kept as a private, manual-approval product bound to the undeployed `nl` proxy
+# so we do not have to modify existing production developer API keys.
 resource "apigee_product" "datacommons-nl-api" {
   count              = var.include_proxies ? 1 : 0
   name               = "datacommons-nl-api"
-  display_name       = "Data Commons NL API"
-  auto_approval_type = true
-  description        = var.nl_api_hostname
+  display_name       = "Data Commons NL API (Retired)"
+  auto_approval_type = false
+  description        = "RETIRED - nl.datacommons.org (Dec 2026)"
   environments = [
-    "main",
+    "main", # Keep non-empty; an empty list grants access in all environments.
   ]
   attributes = {
-    access = "public"
+    access = "private"
   }
   operation {
     api_source = apigee_proxy.nl[0].name

@@ -56,22 +56,6 @@ variable "api_hostname" {
   type = string
 }
 
-# Hostname for the public-facing version of the NL API.
-variable "nl_api_hostname" {
-  type = string
-}
-
-# ID of the GCP project that publishes a PSC service for the public-facing
-# version of the NL API.
-variable "nl_psc_project" {
-  type = string
-}
-
-# Name of the PSC service for the public-facing version of the NL API.
-variable "nl_psc_service_name" {
-  type = string
-}
-
 # Service Account email to use for the Apigee proxy deployment (Cloud Run invoker).
 variable "deployment_service_account" {
   type = string
