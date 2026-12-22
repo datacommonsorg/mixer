@@ -81,6 +81,10 @@ message PointStat {
   // Optional observation-level attributes. Only populated by APIs backed by
   // observation storage that supports point-level attributes.
   map<string, string> attributes = 6;
+  // Exact unparsed observation value string as stored (e.g., "1.50",
+  // "0.000120", "12345678901234567"), preserving significant figures.
+  // Only populated by observation storage that retains raw strings (Spanner).
+  optional string raw_value = 7;
 }
 
 message SourceSeries {

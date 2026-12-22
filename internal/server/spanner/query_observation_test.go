@@ -32,6 +32,7 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/encoding/protojson"
+	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/testing/protocmp"
 )
 
@@ -304,6 +305,54 @@ func TestPointStatJSONOmitsMissingAttributes(t *testing.T) {
 	}
 	if got := string(jsonBytes); !strings.Contains(got, `"attributes":{"OBS_STATUS":"A"}`) {
 		t.Fatalf("protojson.Marshal() = %s, want attributes object", got)
+	}
+}
+
+func TestDateValueToPointStatPreservesRawValue(t *testing.T) {
+	tests := []struct {
+		name      string
+		raw       string
+		wantFloat float64
+	}{
+		{name: "trailing zero", raw: "1.50", wantFloat: 1.5},
+		{name: "small decimal trailing zero", raw: "0.00120", wantFloat: 0.0012},
+		{name: "high precision integer", raw: "12345678901234567", wantFloat: 12345678901234568},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			ps, err := dateValueToPointStat(&DateValue{Date: "2020", Value: tc.raw})
+			if err != nil {
+				t.Fatalf("dateValueToPointStat(%q) error = %v", tc.raw, err)
+			}
+			if ps.GetValue() != tc.wantFloat {
+				t.Errorf("GetValue() = %v, want %v", ps.GetValue(), tc.wantFloat)
+			}
+			if ps.RawValue == nil || ps.GetRawValue() != tc.raw {
+				t.Errorf("GetRawValue() = %q (ptr=%v), want %q", ps.GetRawValue(), ps.RawValue, tc.raw)
+			}
+			jsonBytes, err := protojson.Marshal(ps)
+			if err != nil {
+				t.Fatalf("protojson.Marshal() = %v", err)
+			}
+			wantField := fmt.Sprintf(`"rawValue":"%s"`, tc.raw)
+			if got := string(jsonBytes); !strings.Contains(got, wantField) {
+				t.Errorf("protojson.Marshal() = %s, want substring %s", got, wantField)
+			}
+		})
+	}
+}
+
+func TestPointStatJSONOmitsMissingRawValue(t *testing.T) {
+	jsonBytes, err := protojson.Marshal(&pb.PointStat{
+		Date:  "2020",
+		Value: proto.Float64(1.5),
+	})
+	if err != nil {
+		t.Fatalf("protojson.Marshal() = %v", err)
+	}
+	if got := string(jsonBytes); strings.Contains(got, "rawValue") {
+		t.Fatalf("protojson.Marshal() = %s, want no rawValue field", got)
 	}
 }
 
