@@ -27,7 +27,7 @@ name:
 title:
 
 apis:
-  - name: datacommons.HttpProxyService
+  - name: datacommons.MixerHttpProxyService
 
 endpoints:
 - target:
@@ -36,37 +36,37 @@ endpoints:
 backend:
   rules:
     # Route /mcp to the HTTP service on port 12346 (300s deadline).
-    - selector: "datacommons.HttpProxyService.HttpProxy"
+    - selector: "datacommons.MixerHttpProxyService.HttpProxy"
       address: "http://127.0.0.1:12346"
       path_translation: APPEND_PATH_TO_ADDRESS
       deadline: 300
       overrides_by_request_protocol:
         http:
-          selector: "datacommons.HttpProxyService.HttpProxy"
+          selector: "datacommons.MixerHttpProxyService.HttpProxy"
           address: "http://127.0.0.1:12346"
           path_translation: APPEND_PATH_TO_ADDRESS
           protocol: "http/1.1"
           deadline: 300
     # Route /version to the HTTP service on port 12346 (60s deadline, no API key required).
-    - selector: "datacommons.HttpProxyService.VersionProxy"
+    - selector: "datacommons.MixerHttpProxyService.VersionProxy"
       address: "http://127.0.0.1:12346"
       path_translation: APPEND_PATH_TO_ADDRESS
       deadline: 60
       overrides_by_request_protocol:
         http:
-          selector: "datacommons.HttpProxyService.VersionProxy"
+          selector: "datacommons.MixerHttpProxyService.VersionProxy"
           address: "http://127.0.0.1:12346"
           path_translation: APPEND_PATH_TO_ADDRESS
           protocol: "http/1.1"
           deadline: 60
     # Route all other Mixer REST and SDMX endpoints to the HTTP service on port 12346 (60s deadline).
-    - selector: "datacommons.HttpProxyService.ApiProxy"
+    - selector: "datacommons.MixerHttpProxyService.ApiProxy"
       address: "http://127.0.0.1:12346"
       path_translation: APPEND_PATH_TO_ADDRESS
       deadline: 60
       overrides_by_request_protocol:
         http:
-          selector: "datacommons.HttpProxyService.ApiProxy"
+          selector: "datacommons.MixerHttpProxyService.ApiProxy"
           address: "http://127.0.0.1:12346"
           path_translation: APPEND_PATH_TO_ADDRESS
           protocol: "http/1.1"
@@ -75,5 +75,5 @@ backend:
 usage:
   rules:
   # Only allow /version without an API key; all other routes require one.
-  - selector: "datacommons.HttpProxyService.VersionProxy"
+  - selector: "datacommons.MixerHttpProxyService.VersionProxy"
     allow_unregistered_calls: true

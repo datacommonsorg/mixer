@@ -40,8 +40,10 @@ var File_service_http_proxy_proto protoreflect.FileDescriptor
 
 const file_service_http_proxy_proto_rawDesc = "" +
 	"\n" +
-	"\x18service/http_proxy.proto\x12\vdatacommons\x1a\x1cgoogle/api/annotations.proto\x1a\x19google/api/httpbody.proto2\xad\x02\n" +
+	"\x18service/http_proxy.proto\x12\vdatacommons\x1a\x1cgoogle/api/annotations.proto\x1a\x19google/api/httpbody.proto2\x90\x01\n" +
 	"\x10HttpProxyService\x12|\n" +
+	"\tHttpProxy\x12\x14.google.api.HttpBody\x1a\x14.google.api.HttpBody\"C\x82\xd3\xe4\x93\x02=Z\t:\x01*\"\x04/mcpZ\x06*\x04/mcpZ\t\x12\a/mcp/**Z\f:\x01*\"\a/mcp/**Z\t*\a/mcp/**\x12\x04/mcp2\xb2\x02\n" +
+	"\x15MixerHttpProxyService\x12|\n" +
 	"\tHttpProxy\x12\x14.google.api.HttpBody\x1a\x14.google.api.HttpBody\"C\x82\xd3\xe4\x93\x02=Z\t:\x01*\"\x04/mcpZ\x06*\x04/mcpZ\t\x12\a/mcp/**Z\f:\x01*\"\a/mcp/**Z\t*\a/mcp/**\x12\x04/mcp\x12L\n" +
 	"\fVersionProxy\x12\x14.google.api.HttpBody\x1a\x14.google.api.HttpBody\"\x10\x82\xd3\xe4\x93\x02\n" +
 	"\x12\b/version\x12M\n" +
@@ -52,13 +54,15 @@ var file_service_http_proxy_proto_goTypes = []any{
 }
 var file_service_http_proxy_proto_depIdxs = []int32{
 	0, // 0: datacommons.HttpProxyService.HttpProxy:input_type -> google.api.HttpBody
-	0, // 1: datacommons.HttpProxyService.VersionProxy:input_type -> google.api.HttpBody
-	0, // 2: datacommons.HttpProxyService.ApiProxy:input_type -> google.api.HttpBody
-	0, // 3: datacommons.HttpProxyService.HttpProxy:output_type -> google.api.HttpBody
-	0, // 4: datacommons.HttpProxyService.VersionProxy:output_type -> google.api.HttpBody
-	0, // 5: datacommons.HttpProxyService.ApiProxy:output_type -> google.api.HttpBody
-	3, // [3:6] is the sub-list for method output_type
-	0, // [0:3] is the sub-list for method input_type
+	0, // 1: datacommons.MixerHttpProxyService.HttpProxy:input_type -> google.api.HttpBody
+	0, // 2: datacommons.MixerHttpProxyService.VersionProxy:input_type -> google.api.HttpBody
+	0, // 3: datacommons.MixerHttpProxyService.ApiProxy:input_type -> google.api.HttpBody
+	0, // 4: datacommons.HttpProxyService.HttpProxy:output_type -> google.api.HttpBody
+	0, // 5: datacommons.MixerHttpProxyService.HttpProxy:output_type -> google.api.HttpBody
+	0, // 6: datacommons.MixerHttpProxyService.VersionProxy:output_type -> google.api.HttpBody
+	0, // 7: datacommons.MixerHttpProxyService.ApiProxy:output_type -> google.api.HttpBody
+	4, // [4:8] is the sub-list for method output_type
+	0, // [0:4] is the sub-list for method input_type
 	0, // [0:0] is the sub-list for extension type_name
 	0, // [0:0] is the sub-list for extension extendee
 	0, // [0:0] is the sub-list for field type_name
@@ -77,7 +81,7 @@ func file_service_http_proxy_proto_init() {
 			NumEnums:      0,
 			NumMessages:   0,
 			NumExtensions: 0,
-			NumServices:   1,
+			NumServices:   2,
 		},
 		GoTypes:           file_service_http_proxy_proto_goTypes,
 		DependencyIndexes: file_service_http_proxy_proto_depIdxs,

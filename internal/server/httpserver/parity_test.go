@@ -236,16 +236,16 @@ func TestEndpointsTemplateValid(t *testing.T) {
 	for _, api := range tmpl.APIs {
 		gotAPIs = append(gotAPIs, api.Name)
 	}
-	if diff := cmp.Diff([]string{"datacommons.HttpProxyService"}, gotAPIs); diff != "" {
+	if diff := cmp.Diff([]string{"datacommons.MixerHttpProxyService"}, gotAPIs); diff != "" {
 		t.Fatalf("apis mismatch (-want +got):\n%s", diff)
 	}
 
 	assertValidProxySelectors(t, tmpl.Backend.Rules, tmpl.Usage.Rules)
 
 	wantBackendRules := []endpointsBackendRule{
-		newExpectedBackendRule("datacommons.HttpProxyService.HttpProxy", 300),
-		newExpectedBackendRule("datacommons.HttpProxyService.VersionProxy", 60),
-		newExpectedBackendRule("datacommons.HttpProxyService.ApiProxy", 60),
+		newExpectedBackendRule("datacommons.MixerHttpProxyService.HttpProxy", 300),
+		newExpectedBackendRule("datacommons.MixerHttpProxyService.VersionProxy", 60),
+		newExpectedBackendRule("datacommons.MixerHttpProxyService.ApiProxy", 60),
 	}
 	if diff := cmp.Diff(wantBackendRules, tmpl.Backend.Rules); diff != "" {
 		t.Errorf("backend.rules mismatch (-want +got):\n%s", diff)
@@ -253,7 +253,7 @@ func TestEndpointsTemplateValid(t *testing.T) {
 
 	wantUsageRules := []endpointsUsageRule{
 		{
-			Selector:               "datacommons.HttpProxyService.VersionProxy",
+			Selector:               "datacommons.MixerHttpProxyService.VersionProxy",
 			AllowUnregisteredCalls: true,
 		},
 	}
@@ -391,21 +391,21 @@ func newExpectedBackendRule(selector string, deadline int) endpointsBackendRule 
 	return rule
 }
 
-// assertValidProxySelectors verifies every selector in backend and usage rules matches an RPC on HttpProxyService.
+// assertValidProxySelectors verifies every selector in backend and usage rules matches an RPC on MixerHttpProxyService.
 func assertValidProxySelectors(t *testing.T, backendRules []endpointsBackendRule, usageRules []endpointsUsageRule) {
 	t.Helper()
-	valid := make(map[string]bool, len(pbs.HttpProxyService_ServiceDesc.Methods))
-	for _, m := range pbs.HttpProxyService_ServiceDesc.Methods {
-		valid[pbs.HttpProxyService_ServiceDesc.ServiceName+"."+m.MethodName] = true
+	valid := make(map[string]bool, len(pbs.MixerHttpProxyService_ServiceDesc.Methods))
+	for _, m := range pbs.MixerHttpProxyService_ServiceDesc.Methods {
+		valid[pbs.MixerHttpProxyService_ServiceDesc.ServiceName+"."+m.MethodName] = true
 	}
 	for _, r := range backendRules {
 		if !valid[r.Selector] {
-			t.Errorf("backend rule selector %q does not match any HttpProxyService RPC", r.Selector)
+			t.Errorf("backend rule selector %q does not match any MixerHttpProxyService RPC", r.Selector)
 		}
 	}
 	for _, r := range usageRules {
 		if !valid[r.Selector] {
-			t.Errorf("usage rule selector %q does not match any HttpProxyService RPC", r.Selector)
+			t.Errorf("usage rule selector %q does not match any MixerHttpProxyService RPC", r.Selector)
 		}
 	}
 }

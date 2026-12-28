@@ -34,22 +34,19 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	HttpProxyService_HttpProxy_FullMethodName    = "/datacommons.HttpProxyService/HttpProxy"
-	HttpProxyService_VersionProxy_FullMethodName = "/datacommons.HttpProxyService/VersionProxy"
-	HttpProxyService_ApiProxy_FullMethodName     = "/datacommons.HttpProxyService/ApiProxy"
+	HttpProxyService_HttpProxy_FullMethodName = "/datacommons.HttpProxyService/HttpProxy"
 )
 
 // HttpProxyServiceClient is the client API for HttpProxyService service.
 //
 // For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
+//
+// Legacy MCP-only HTTP proxy service kept intact so older ESPv2 configs that
+// list both datacommons.Mixer and datacommons.HttpProxyService do not hit
+// duplicate HTTP path bindings during rollout.
 type HttpProxyServiceClient interface {
-	// Proxies Streamable HTTP MCP requests to Mixer's HTTP server (300s deadline).
+	// Generic RPC to proxy HTTP requests to external backends.
 	HttpProxy(ctx context.Context, in *httpbody.HttpBody, opts ...grpc.CallOption) (*httpbody.HttpBody, error)
-	// Proxies /version to Mixer's HTTP server without requiring an API key.
-	VersionProxy(ctx context.Context, in *httpbody.HttpBody, opts ...grpc.CallOption) (*httpbody.HttpBody, error)
-	// Proxies all remaining Mixer REST and SDMX endpoints to Mixer's HTTP server.
-	// OPTIONS preflight is handled by ESPv2 (--cors_preset=basic) before API key checks.
-	ApiProxy(ctx context.Context, in *httpbody.HttpBody, opts ...grpc.CallOption) (*httpbody.HttpBody, error)
 }
 
 type httpProxyServiceClient struct {
@@ -70,37 +67,16 @@ func (c *httpProxyServiceClient) HttpProxy(ctx context.Context, in *httpbody.Htt
 	return out, nil
 }
 
-func (c *httpProxyServiceClient) VersionProxy(ctx context.Context, in *httpbody.HttpBody, opts ...grpc.CallOption) (*httpbody.HttpBody, error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(httpbody.HttpBody)
-	err := c.cc.Invoke(ctx, HttpProxyService_VersionProxy_FullMethodName, in, out, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-func (c *httpProxyServiceClient) ApiProxy(ctx context.Context, in *httpbody.HttpBody, opts ...grpc.CallOption) (*httpbody.HttpBody, error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(httpbody.HttpBody)
-	err := c.cc.Invoke(ctx, HttpProxyService_ApiProxy_FullMethodName, in, out, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
 // HttpProxyServiceServer is the server API for HttpProxyService service.
 // All implementations should embed UnimplementedHttpProxyServiceServer
 // for forward compatibility.
+//
+// Legacy MCP-only HTTP proxy service kept intact so older ESPv2 configs that
+// list both datacommons.Mixer and datacommons.HttpProxyService do not hit
+// duplicate HTTP path bindings during rollout.
 type HttpProxyServiceServer interface {
-	// Proxies Streamable HTTP MCP requests to Mixer's HTTP server (300s deadline).
+	// Generic RPC to proxy HTTP requests to external backends.
 	HttpProxy(context.Context, *httpbody.HttpBody) (*httpbody.HttpBody, error)
-	// Proxies /version to Mixer's HTTP server without requiring an API key.
-	VersionProxy(context.Context, *httpbody.HttpBody) (*httpbody.HttpBody, error)
-	// Proxies all remaining Mixer REST and SDMX endpoints to Mixer's HTTP server.
-	// OPTIONS preflight is handled by ESPv2 (--cors_preset=basic) before API key checks.
-	ApiProxy(context.Context, *httpbody.HttpBody) (*httpbody.HttpBody, error)
 }
 
 // UnimplementedHttpProxyServiceServer should be embedded to have
@@ -112,12 +88,6 @@ type UnimplementedHttpProxyServiceServer struct{}
 
 func (UnimplementedHttpProxyServiceServer) HttpProxy(context.Context, *httpbody.HttpBody) (*httpbody.HttpBody, error) {
 	return nil, status.Error(codes.Unimplemented, "method HttpProxy not implemented")
-}
-func (UnimplementedHttpProxyServiceServer) VersionProxy(context.Context, *httpbody.HttpBody) (*httpbody.HttpBody, error) {
-	return nil, status.Error(codes.Unimplemented, "method VersionProxy not implemented")
-}
-func (UnimplementedHttpProxyServiceServer) ApiProxy(context.Context, *httpbody.HttpBody) (*httpbody.HttpBody, error) {
-	return nil, status.Error(codes.Unimplemented, "method ApiProxy not implemented")
 }
 func (UnimplementedHttpProxyServiceServer) testEmbeddedByValue() {}
 
@@ -157,42 +127,6 @@ func _HttpProxyService_HttpProxy_Handler(srv interface{}, ctx context.Context, d
 	return interceptor(ctx, in, info, handler)
 }
 
-func _HttpProxyService_VersionProxy_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(httpbody.HttpBody)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(HttpProxyServiceServer).VersionProxy(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: HttpProxyService_VersionProxy_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(HttpProxyServiceServer).VersionProxy(ctx, req.(*httpbody.HttpBody))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
-func _HttpProxyService_ApiProxy_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(httpbody.HttpBody)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(HttpProxyServiceServer).ApiProxy(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: HttpProxyService_ApiProxy_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(HttpProxyServiceServer).ApiProxy(ctx, req.(*httpbody.HttpBody))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
 // HttpProxyService_ServiceDesc is the grpc.ServiceDesc for HttpProxyService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -204,13 +138,195 @@ var HttpProxyService_ServiceDesc = grpc.ServiceDesc{
 			MethodName: "HttpProxy",
 			Handler:    _HttpProxyService_HttpProxy_Handler,
 		},
+	},
+	Streams:  []grpc.StreamDesc{},
+	Metadata: "service/http_proxy.proto",
+}
+
+const (
+	MixerHttpProxyService_HttpProxy_FullMethodName    = "/datacommons.MixerHttpProxyService/HttpProxy"
+	MixerHttpProxyService_VersionProxy_FullMethodName = "/datacommons.MixerHttpProxyService/VersionProxy"
+	MixerHttpProxyService_ApiProxy_FullMethodName     = "/datacommons.MixerHttpProxyService/ApiProxy"
+)
+
+// MixerHttpProxyServiceClient is the client API for MixerHttpProxyService service.
+//
+// For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
+//
+// Full HTTP pass-through proxy service used by ESPv2 to forward all Mixer REST,
+// SDMX, version, and MCP traffic directly to Mixer's native HTTP server.
+type MixerHttpProxyServiceClient interface {
+	// Proxies Streamable HTTP MCP requests to Mixer's HTTP server (300s deadline).
+	HttpProxy(ctx context.Context, in *httpbody.HttpBody, opts ...grpc.CallOption) (*httpbody.HttpBody, error)
+	// Proxies /version to Mixer's HTTP server without requiring an API key.
+	VersionProxy(ctx context.Context, in *httpbody.HttpBody, opts ...grpc.CallOption) (*httpbody.HttpBody, error)
+	// Proxies all remaining Mixer REST and SDMX endpoints to Mixer's HTTP server.
+	// OPTIONS preflight is handled by ESPv2 basic CORS before API key checks.
+	ApiProxy(ctx context.Context, in *httpbody.HttpBody, opts ...grpc.CallOption) (*httpbody.HttpBody, error)
+}
+
+type mixerHttpProxyServiceClient struct {
+	cc grpc.ClientConnInterface
+}
+
+func NewMixerHttpProxyServiceClient(cc grpc.ClientConnInterface) MixerHttpProxyServiceClient {
+	return &mixerHttpProxyServiceClient{cc}
+}
+
+func (c *mixerHttpProxyServiceClient) HttpProxy(ctx context.Context, in *httpbody.HttpBody, opts ...grpc.CallOption) (*httpbody.HttpBody, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(httpbody.HttpBody)
+	err := c.cc.Invoke(ctx, MixerHttpProxyService_HttpProxy_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *mixerHttpProxyServiceClient) VersionProxy(ctx context.Context, in *httpbody.HttpBody, opts ...grpc.CallOption) (*httpbody.HttpBody, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(httpbody.HttpBody)
+	err := c.cc.Invoke(ctx, MixerHttpProxyService_VersionProxy_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *mixerHttpProxyServiceClient) ApiProxy(ctx context.Context, in *httpbody.HttpBody, opts ...grpc.CallOption) (*httpbody.HttpBody, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(httpbody.HttpBody)
+	err := c.cc.Invoke(ctx, MixerHttpProxyService_ApiProxy_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// MixerHttpProxyServiceServer is the server API for MixerHttpProxyService service.
+// All implementations should embed UnimplementedMixerHttpProxyServiceServer
+// for forward compatibility.
+//
+// Full HTTP pass-through proxy service used by ESPv2 to forward all Mixer REST,
+// SDMX, version, and MCP traffic directly to Mixer's native HTTP server.
+type MixerHttpProxyServiceServer interface {
+	// Proxies Streamable HTTP MCP requests to Mixer's HTTP server (300s deadline).
+	HttpProxy(context.Context, *httpbody.HttpBody) (*httpbody.HttpBody, error)
+	// Proxies /version to Mixer's HTTP server without requiring an API key.
+	VersionProxy(context.Context, *httpbody.HttpBody) (*httpbody.HttpBody, error)
+	// Proxies all remaining Mixer REST and SDMX endpoints to Mixer's HTTP server.
+	// OPTIONS preflight is handled by ESPv2 basic CORS before API key checks.
+	ApiProxy(context.Context, *httpbody.HttpBody) (*httpbody.HttpBody, error)
+}
+
+// UnimplementedMixerHttpProxyServiceServer should be embedded to have
+// forward compatible implementations.
+//
+// NOTE: this should be embedded by value instead of pointer to avoid a nil
+// pointer dereference when methods are called.
+type UnimplementedMixerHttpProxyServiceServer struct{}
+
+func (UnimplementedMixerHttpProxyServiceServer) HttpProxy(context.Context, *httpbody.HttpBody) (*httpbody.HttpBody, error) {
+	return nil, status.Error(codes.Unimplemented, "method HttpProxy not implemented")
+}
+func (UnimplementedMixerHttpProxyServiceServer) VersionProxy(context.Context, *httpbody.HttpBody) (*httpbody.HttpBody, error) {
+	return nil, status.Error(codes.Unimplemented, "method VersionProxy not implemented")
+}
+func (UnimplementedMixerHttpProxyServiceServer) ApiProxy(context.Context, *httpbody.HttpBody) (*httpbody.HttpBody, error) {
+	return nil, status.Error(codes.Unimplemented, "method ApiProxy not implemented")
+}
+func (UnimplementedMixerHttpProxyServiceServer) testEmbeddedByValue() {}
+
+// UnsafeMixerHttpProxyServiceServer may be embedded to opt out of forward compatibility for this service.
+// Use of this interface is not recommended, as added methods to MixerHttpProxyServiceServer will
+// result in compilation errors.
+type UnsafeMixerHttpProxyServiceServer interface {
+	mustEmbedUnimplementedMixerHttpProxyServiceServer()
+}
+
+func RegisterMixerHttpProxyServiceServer(s grpc.ServiceRegistrar, srv MixerHttpProxyServiceServer) {
+	// If the following call panics, it indicates UnimplementedMixerHttpProxyServiceServer was
+	// embedded by pointer and is nil.  This will cause panics if an
+	// unimplemented method is ever invoked, so we test this at initialization
+	// time to prevent it from happening at runtime later due to I/O.
+	if t, ok := srv.(interface{ testEmbeddedByValue() }); ok {
+		t.testEmbeddedByValue()
+	}
+	s.RegisterService(&MixerHttpProxyService_ServiceDesc, srv)
+}
+
+func _MixerHttpProxyService_HttpProxy_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(httpbody.HttpBody)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(MixerHttpProxyServiceServer).HttpProxy(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: MixerHttpProxyService_HttpProxy_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(MixerHttpProxyServiceServer).HttpProxy(ctx, req.(*httpbody.HttpBody))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _MixerHttpProxyService_VersionProxy_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(httpbody.HttpBody)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(MixerHttpProxyServiceServer).VersionProxy(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: MixerHttpProxyService_VersionProxy_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(MixerHttpProxyServiceServer).VersionProxy(ctx, req.(*httpbody.HttpBody))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _MixerHttpProxyService_ApiProxy_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(httpbody.HttpBody)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(MixerHttpProxyServiceServer).ApiProxy(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: MixerHttpProxyService_ApiProxy_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(MixerHttpProxyServiceServer).ApiProxy(ctx, req.(*httpbody.HttpBody))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+// MixerHttpProxyService_ServiceDesc is the grpc.ServiceDesc for MixerHttpProxyService service.
+// It's only intended for direct use with grpc.RegisterService,
+// and not to be introspected or modified (even as a copy)
+var MixerHttpProxyService_ServiceDesc = grpc.ServiceDesc{
+	ServiceName: "datacommons.MixerHttpProxyService",
+	HandlerType: (*MixerHttpProxyServiceServer)(nil),
+	Methods: []grpc.MethodDesc{
+		{
+			MethodName: "HttpProxy",
+			Handler:    _MixerHttpProxyService_HttpProxy_Handler,
+		},
 		{
 			MethodName: "VersionProxy",
-			Handler:    _HttpProxyService_VersionProxy_Handler,
+			Handler:    _MixerHttpProxyService_VersionProxy_Handler,
 		},
 		{
 			MethodName: "ApiProxy",
-			Handler:    _HttpProxyService_ApiProxy_Handler,
+			Handler:    _MixerHttpProxyService_ApiProxy_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

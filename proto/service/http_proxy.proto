@@ -21,7 +21,38 @@ option go_package = "github.com/datacommonsorg/mixer/internal/proto/service";
 import "google/api/annotations.proto";
 import "google/api/httpbody.proto";
 
+// Legacy MCP-only HTTP proxy service kept intact so older ESPv2 configs that
+// list both datacommons.Mixer and datacommons.HttpProxyService do not hit
+// duplicate HTTP path bindings during rollout.
 service HttpProxyService {
+  // Generic RPC to proxy HTTP requests to external backends.
+  rpc HttpProxy(google.api.HttpBody) returns (google.api.HttpBody) {
+    option (google.api.http) = {
+      get: "/mcp"
+      additional_bindings: {
+        post: "/mcp"
+        body: "*"
+      }
+      additional_bindings: {
+        delete: "/mcp"
+      }
+      additional_bindings: {
+        get: "/mcp/**"
+      }
+      additional_bindings: {
+        post: "/mcp/**"
+        body: "*"
+      }
+      additional_bindings: {
+        delete: "/mcp/**"
+      }
+    };
+  }
+}
+
+// Full HTTP pass-through proxy service used by ESPv2 to forward all Mixer REST,
+// SDMX, version, and MCP traffic directly to Mixer's native HTTP server.
+service MixerHttpProxyService {
   // Proxies Streamable HTTP MCP requests to Mixer's HTTP server (300s deadline).
   rpc HttpProxy(google.api.HttpBody) returns (google.api.HttpBody) {
     option (google.api.http) = {
@@ -54,7 +85,7 @@ service HttpProxyService {
   }
 
   // Proxies all remaining Mixer REST and SDMX endpoints to Mixer's HTTP server.
-  // OPTIONS preflight is handled by ESPv2 (--cors_preset=basic) before API key checks.
+  // OPTIONS preflight is handled by ESPv2 basic CORS before API key checks.
   rpc ApiProxy(google.api.HttpBody) returns (google.api.HttpBody) {
     option (google.api.http) = {
       get: "/**"
