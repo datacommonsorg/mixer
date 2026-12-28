@@ -36,7 +36,7 @@ fi
 
 # Check for protoc-gen-grpc-gateway
 if ! command -v protoc-gen-grpc-gateway &> /dev/null; then
-  echo "Error: 'protoc-gen-grpc-gateway' not found. Install it with: go install github.com/grpc-ecosystem/grpc-gateway/v2/protoc-gen-grpc-gateway@v2.30.0"
+  echo "Error: 'protoc-gen-grpc-gateway' not found. Please refer to the developer guide (docs/developer_guide.md) for installation instructions."
   exit 1
 fi
 
