@@ -254,14 +254,6 @@ service Mixer {
 
   // ======================  V0   V0   V0   V0  ======================
 
-  // Query DataCommons Graph with Sparql.
-  rpc Query(QueryRequest) returns (QueryResponse) {
-    option (google.api.http) = {
-      get : "/query"
-      additional_bindings : {post : "/query" body : "*"}
-    };
-  }
-
   // Get stats of places by StatisticalVariable. If multiple time series data
   // are avaialable, the highest ranked one by measurement method and import
   // will be returned.

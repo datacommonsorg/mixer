@@ -242,37 +242,6 @@ func setupInternal(
 	return newClient(st, tables, metadata, c, mapsClient, dispatcher, spannerClient, cleanup)
 }
 
-// SetupBqOnly creates local server and client with access to BigQuery only.
-func SetupBqOnly() (pbs.MixerClient, func(), error) {
-	ctx := context.Background()
-	_, filename, _, _ := runtime.Caller(0)
-	bqTableID, _ := os.ReadFile(
-		path.Join(path.Dir(filename), "../deploy/storage/bigquery.version"))
-	schemaPath := path.Join(path.Dir(filename), "../deploy/mapping/")
-
-	// BigQuery.
-	bqClient, err := bigquery.NewClient(ctx, bigqueryBillingProject)
-	if err != nil {
-		log.Fatalf("failed to create Bigquery client: %v", err)
-	}
-	metadata, err := server.NewMetadata(
-		ctx,
-		"",
-		strings.TrimSpace(string(bqTableID)),
-		schemaPath,
-		"",
-		false,
-	)
-	if err != nil {
-		return nil, func() {}, err
-	}
-	st, err := store.NewStore(bqClient, sqldb.SQLClient{}, nil, "", nil)
-	if err != nil {
-		return nil, func() {}, err
-	}
-	return newClient(st, nil, metadata, nil, nil, nil, nil, func() {})
-}
-
 func newClient(
 	mixerStore *store.Store,
 	tables []*bigtable.Table,
