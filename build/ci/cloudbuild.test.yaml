@@ -50,23 +50,6 @@ steps:
         ./scripts/check_flags.sh deploy/featureflags
     waitFor: ["lint"]
 
-  # Build protobuf to go bindings
-  - id: build-proto
-    name: gcr.io/datcom-ci/full-env:${_FULL_ENV_VERSION}
-    entrypoint: "bash"
-    args:
-      - -c
-      - |
-        set -e
-        protoc \
-          --proto_path=proto \
-          --go_out=paths=source_relative:internal/proto \
-          --go-grpc_out=paths=source_relative:internal/proto \
-          --go-grpc_opt=require_unimplemented_servers=false \
-          --experimental_allow_proto3_optional \
-          proto/*.proto proto/**/*.proto
-    waitFor: ["lint"]
-
   - id: test
     name: gcr.io/datcom-ci/full-env:${_FULL_ENV_VERSION}
     env:
@@ -93,7 +76,7 @@ steps:
           sleep 1
         done
         ./run_test.sh
-    waitFor: ["build-proto", "start-emulator"]
+    waitFor: ["lint", "start-emulator"]
 
   # Uploads the coverage that the tests wrote to Codacy. Report-only: always
   # succeeds, and skips when there's no token.
