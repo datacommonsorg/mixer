@@ -39,91 +39,9 @@ import (
 	"github.com/google/go-cmp/cmp"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/health/grpc_health_v1"
-	"gopkg.in/yaml.v3"
 )
 
-// legacyEnvoyGRPCConfigTemplate mirrors Mixer's pre-migration gRPC-transcoding Envoy
-// configuration (with standalone Mixer's query_param_unescape_plus: true setting) so
-// differential parity checks and benchmarks keep comparing against the legacy gRPC path.
-const legacyEnvoyGRPCConfigTemplate = `
-static_resources:
-  listeners:
-    - name: restlistener
-      address:
-        socket_address: { address: 127.0.0.1, port_value: 8081 }
-      per_connection_buffer_limit_bytes: 1073741824
-      filter_chains:
-        - filters:
-            - name: envoy.filters.network.http_connection_manager
-              typed_config:
-                "@type": type.googleapis.com/envoy.extensions.filters.network.http_connection_manager.v3.HttpConnectionManager
-                stat_prefix: grpc_json
-                codec_type: AUTO
-                route_config:
-                  name: local_route
-                  virtual_hosts:
-                    - name: local_service
-                      domains: ["*"]
-                      routes:
-                        - match:
-                            prefix: "/mcp"
-                          route:
-                            cluster: mcp_http_server
-                            timeout: 300s
-                        - match:
-                            prefix: "/"
-                          route:
-                            cluster: grpcserver
-                            timeout: 60s
-                http_filters:
-                  - name: envoy.filters.http.grpc_json_transcoder
-                    typed_config:
-                      "@type": type.googleapis.com/envoy.extensions.filters.http.grpc_json_transcoder.v3.GrpcJsonTranscoder
-                      proto_descriptor: "mixer-grpc.pb"
-                      services: ["datacommons.Mixer"]
-                      convert_grpc_status: true
-                      print_options:
-                        always_print_enums_as_ints: false
-                        preserve_proto_field_names: false
-                      ignore_unknown_query_parameters: true
-                      query_param_unescape_plus: true
-                  - name: envoy.filters.http.router
-                    typed_config:
-                      "@type": type.googleapis.com/envoy.extensions.filters.http.router.v3.Router
-  clusters:
-    - name: mcp_http_server
-      connect_timeout: 60s
-      type: logical_dns
-      lb_policy: round_robin
-      dns_lookup_family: V4_ONLY
-      load_assignment:
-        cluster_name: mcp_http_server
-        endpoints:
-          - lb_endpoints:
-              - endpoint:
-                  address:
-                    socket_address:
-                      address: 127.0.0.1
-                      port_value: 12346
-    - name: grpcserver
-      connect_timeout: 60s
-      per_connection_buffer_limit_bytes: 1073741824
-      type: logical_dns
-      lb_policy: round_robin
-      dns_lookup_family: V4_ONLY
-      http2_protocol_options: {}
-      load_assignment:
-        cluster_name: grpcserver
-        endpoints:
-          - lb_endpoints:
-              - endpoint:
-                  address:
-                    socket_address:
-                      address: 127.0.0.1
-                      port_value: 12345
-`
-
-// parityCase defines one differential HTTP request sent across Envoy and httpserver.
+// parityCase defines one differential HTTP request sent to both Envoy and httpserver.
 type parityCase struct {
 	name             string
 	method           string
@@ -136,13 +54,11 @@ type parityCase struct {
 	checkContentDisp bool
 }
 
-// envoyHarness holds a running in-process gRPC server, in-process httpserver, legacy
-// gRPC-transcoding Envoy, and HTTP pass-through Envoy.
+// envoyHarness holds a running in-process gRPC server, in-process httpserver, and local Envoy process.
 type envoyHarness struct {
-	envoyGRPCBaseURL string
-	envoyHTTPBaseURL string
-	gatewayBaseURL   string
-	client           *http.Client
+	envoyBaseURL   string
+	gatewayBaseURL string
+	client         *http.Client
 }
 
 // parityResponse captures the HTTP status, headers, and body from a parity request.
@@ -178,90 +94,6 @@ func (b *lockedBuffer) String() string {
 	return b.buf.String()
 }
 
-// harnessOptions selects which Envoy instances to start for a parity test or benchmark.
-type harnessOptions struct {
-	withGRPCEnvoy bool
-	withHTTPEnvoy bool
-}
-
-// endpointsTemplate models the relevant fields of esp/endpoints_http.yaml.tmpl for static validation.
-type endpointsTemplate struct {
-	APIs []struct {
-		Name string `yaml:"name"`
-	} `yaml:"apis"`
-	Backend struct {
-		Rules []endpointsBackendRule `yaml:"rules"`
-	} `yaml:"backend"`
-	Usage struct {
-		Rules []endpointsUsageRule `yaml:"rules"`
-	} `yaml:"usage"`
-}
-
-// endpointsHTTPOverride models overrides_by_request_protocol.http in esp/endpoints_http.yaml.tmpl.
-type endpointsHTTPOverride struct {
-	Selector        string `yaml:"selector"`
-	Address         string `yaml:"address"`
-	PathTranslation string `yaml:"path_translation"`
-	Protocol        string `yaml:"protocol"`
-	Deadline        int    `yaml:"deadline"`
-}
-
-// endpointsBackendRule models a backend.rules entry in esp/endpoints_http.yaml.tmpl.
-type endpointsBackendRule struct {
-	Selector        string `yaml:"selector"`
-	Address         string `yaml:"address"`
-	PathTranslation string `yaml:"path_translation"`
-	Deadline        int    `yaml:"deadline"`
-	Overrides       struct {
-		HTTP *endpointsHTTPOverride `yaml:"http"`
-	} `yaml:"overrides_by_request_protocol"`
-}
-
-// endpointsUsageRule models a usage.rules entry in esp/endpoints_http.yaml.tmpl.
-type endpointsUsageRule struct {
-	Selector               string `yaml:"selector"`
-	AllowUnregisteredCalls bool   `yaml:"allow_unregistered_calls"`
-}
-
-func TestEndpointsTemplateValid(t *testing.T) {
-	repoRoot := findRepoRoot(t)
-	raw := mustReadFile(t, filepath.Join(repoRoot, "esp", "endpoints_http.yaml.tmpl"))
-
-	var tmpl endpointsTemplate
-	if err := yaml.Unmarshal(raw, &tmpl); err != nil {
-		t.Fatalf("yaml.Unmarshal(endpoints_http.yaml.tmpl): %v", err)
-	}
-
-	gotAPIs := make([]string, 0, len(tmpl.APIs))
-	for _, api := range tmpl.APIs {
-		gotAPIs = append(gotAPIs, api.Name)
-	}
-	if diff := cmp.Diff([]string{"datacommons.MixerHttpProxyService"}, gotAPIs); diff != "" {
-		t.Fatalf("apis mismatch (-want +got):\n%s", diff)
-	}
-
-	assertValidProxySelectors(t, tmpl.Backend.Rules, tmpl.Usage.Rules)
-
-	wantBackendRules := []endpointsBackendRule{
-		newExpectedBackendRule("datacommons.MixerHttpProxyService.HttpProxy", 300),
-		newExpectedBackendRule("datacommons.MixerHttpProxyService.VersionProxy", 60),
-		newExpectedBackendRule("datacommons.MixerHttpProxyService.ApiProxy", 60),
-	}
-	if diff := cmp.Diff(wantBackendRules, tmpl.Backend.Rules); diff != "" {
-		t.Errorf("backend.rules mismatch (-want +got):\n%s", diff)
-	}
-
-	wantUsageRules := []endpointsUsageRule{
-		{
-			Selector:               "datacommons.MixerHttpProxyService.VersionProxy",
-			AllowUnregisteredCalls: true,
-		},
-	}
-	if diff := cmp.Diff(wantUsageRules, tmpl.Usage.Rules); diff != "" {
-		t.Errorf("usage.rules mismatch (-want +got):\n%s", diff)
-	}
-}
-
 func TestEnvoyGatewayParity(t *testing.T) {
 	envoyBin := findEnvoyBinary()
 	if envoyBin == "" {
@@ -270,29 +102,41 @@ func TestEnvoyGatewayParity(t *testing.T) {
 
 	repoRoot := findRepoRoot(t)
 	largeNodeBody := mustReadFile(t, filepath.Join(repoRoot, "tools", "migration_testing", "v2_node_request_with_large_response.json"))
-	h := startEnvoyParityHarness(t, envoyBin, repoRoot, harnessOptions{withGRPCEnvoy: true})
+	h := startEnvoyParityHarness(t, envoyBin, repoRoot)
 
-	runDifferentialParitySuite(t, h.client, h.envoyGRPCBaseURL, h.gatewayBaseURL, buildParityCases(largeNodeBody))
-}
+	tests := buildParityCases(largeNodeBody)
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			envoyResp := doParityRequest(t, h.client, h.envoyBaseURL, tc)
+			gwResp := doParityRequest(t, h.client, h.gatewayBaseURL, tc)
 
-func TestEnvoyHTTPPassthrough(t *testing.T) {
-	envoyBin := findEnvoyBinary()
-	if envoyBin == "" {
-		t.Skip("envoy binary not found; skipping Envoy HTTP pass-through test")
+			if envoyResp.status != tc.wantStatus {
+				t.Fatalf("envoy status = %d, want %d; body = %s", envoyResp.status, tc.wantStatus, truncateBody(envoyResp.body))
+			}
+			if gwResp.status != envoyResp.status {
+				t.Fatalf("gateway status = %d, envoy status = %d; gw body = %s; envoy body = %s",
+					gwResp.status, envoyResp.status, truncateBody(gwResp.body), truncateBody(envoyResp.body))
+			}
+
+			if tc.wantStatus < 400 {
+				compareResponseBodies(t, tc.compareRawBytes, envoyResp.body, gwResp.body)
+				compareMediaTypes(t, envoyResp.headers.Get("Content-Type"), gwResp.headers.Get("Content-Type"))
+			} else {
+				compareErrorJSONShape(t, envoyResp.body, gwResp.body)
+			}
+
+			if tc.checkResponseID {
+				if got, want := gwResp.headers.Get("X-Response-Id"), envoyResp.headers.Get("X-Response-Id"); got != want || got == "" {
+					t.Errorf("X-Response-Id gateway = %q, envoy = %q", got, want)
+				}
+			}
+			if tc.checkContentDisp {
+				if got, want := gwResp.headers.Get("Content-Disposition"), envoyResp.headers.Get("Content-Disposition"); got != want || got == "" {
+					t.Errorf("Content-Disposition gateway = %q, envoy = %q", got, want)
+				}
+			}
+		})
 	}
-
-	repoRoot := findRepoRoot(t)
-	largeNodeBody := mustReadFile(t, filepath.Join(repoRoot, "tools", "migration_testing", "v2_node_request_with_large_response.json"))
-	h := startEnvoyParityHarness(t, envoyBin, repoRoot, harnessOptions{withHTTPEnvoy: true})
-
-	cases := append(buildParityCases(largeNodeBody), parityCase{
-		name:            "GET /healthz via Envoy HTTP pass-through",
-		method:          http.MethodGet,
-		pathAndQuery:    "/healthz",
-		wantStatus:      http.StatusOK,
-		compareRawBytes: true,
-	})
-	runDifferentialParitySuite(t, h.client, h.gatewayBaseURL, h.envoyHTTPBaseURL, cases)
 }
 
 func BenchmarkEnvoyVsGateway(b *testing.B) {
@@ -303,7 +147,7 @@ func BenchmarkEnvoyVsGateway(b *testing.B) {
 
 	repoRoot := findRepoRoot(b)
 	largeNodeBody := mustReadFile(b, filepath.Join(repoRoot, "tools", "migration_testing", "v2_node_request_with_large_response.json"))
-	h := startEnvoyParityHarness(b, envoyBin, repoRoot, harnessOptions{withGRPCEnvoy: true, withHTTPEnvoy: true})
+	h := startEnvoyParityHarness(b, envoyBin, repoRoot)
 
 	payloads := []struct {
 		name string
@@ -319,134 +163,48 @@ func BenchmarkEnvoyVsGateway(b *testing.B) {
 		},
 	}
 
-	targets := []struct {
-		name    string
-		baseURL string
-	}{
-		{name: "envoy_grpc", baseURL: h.envoyGRPCBaseURL},
-		{name: "envoy_http_passthrough", baseURL: h.envoyHTTPBaseURL},
-		{name: "direct_http_gateway", baseURL: h.gatewayBaseURL},
-	}
-
 	for _, p := range payloads {
-		for _, target := range targets {
+		for _, target := range []struct {
+			name    string
+			baseURL string
+		}{
+			{name: "envoy_grpc", baseURL: h.envoyBaseURL},
+			{name: "direct_http_gateway", baseURL: h.gatewayBaseURL},
+		} {
 			b.Run(p.name+"/"+target.name, func(b *testing.B) {
-				runNodeBenchmark(b, h.client, target.baseURL, p.body)
+				b.ReportAllocs()
+				latencies := make([]time.Duration, 0, b.N)
+				b.ResetTimer()
+				for i := 0; i < b.N; i++ {
+					start := time.Now()
+					req, err := http.NewRequest(http.MethodPost, target.baseURL+"/v2/node", bytes.NewReader(p.body))
+					if err != nil {
+						b.Fatalf("NewRequest() error = %v", err)
+					}
+					req.Header.Set("Content-Type", "application/json")
+					resp, err := h.client.Do(req)
+					if err != nil {
+						b.Fatalf("Do() error = %v", err)
+					}
+					n, err := io.Copy(io.Discard, resp.Body)
+					_ = resp.Body.Close()
+					if err != nil {
+						b.Fatalf("io.Copy() error = %v", err)
+					}
+					if resp.StatusCode != http.StatusOK {
+						b.Fatalf("status = %d, want 200", resp.StatusCode)
+					}
+					b.SetBytes(n)
+					latencies = append(latencies, time.Since(start))
+				}
+				b.StopTimer()
+				if len(latencies) > 0 {
+					sort.Slice(latencies, func(i, j int) bool { return latencies[i] < latencies[j] })
+					b.ReportMetric(float64(percentile(latencies, 0.50).Microseconds())/1000.0, "p50_ms")
+					b.ReportMetric(float64(percentile(latencies, 0.95).Microseconds())/1000.0, "p95_ms")
+				}
 			})
 		}
-	}
-}
-
-// runNodeBenchmark measures throughput, allocations, and p50/p95 latency for POST /v2/node.
-func runNodeBenchmark(b *testing.B, client *http.Client, baseURL string, body []byte) {
-	b.Helper()
-	b.ReportAllocs()
-	latencies := make([]time.Duration, 0, b.N)
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
-		start := time.Now()
-		req, err := http.NewRequest(http.MethodPost, baseURL+"/v2/node", bytes.NewReader(body))
-		if err != nil {
-			b.Fatalf("NewRequest() error = %v", err)
-		}
-		req.Header.Set("Content-Type", "application/json")
-		resp, err := client.Do(req)
-		if err != nil {
-			b.Fatalf("Do() error = %v", err)
-		}
-		n, err := io.Copy(io.Discard, resp.Body)
-		_ = resp.Body.Close()
-		if err != nil {
-			b.Fatalf("io.Copy() error = %v", err)
-		}
-		if resp.StatusCode != http.StatusOK {
-			b.Fatalf("status = %d, want 200", resp.StatusCode)
-		}
-		b.SetBytes(n)
-		latencies = append(latencies, time.Since(start))
-	}
-	b.StopTimer()
-	if len(latencies) > 0 {
-		sort.Slice(latencies, func(i, j int) bool { return latencies[i] < latencies[j] })
-		b.ReportMetric(float64(percentile(latencies, 0.50).Microseconds())/1000.0, "p50_ms")
-		b.ReportMetric(float64(percentile(latencies, 0.95).Microseconds())/1000.0, "p95_ms")
-	}
-}
-
-// newExpectedBackendRule constructs the expected HTTP/1.1 ESPv2 backend rule for selector.
-func newExpectedBackendRule(selector string, deadline int) endpointsBackendRule {
-	rule := endpointsBackendRule{
-		Selector:        selector,
-		Address:         "http://127.0.0.1:12346",
-		PathTranslation: "APPEND_PATH_TO_ADDRESS",
-		Deadline:        deadline,
-	}
-	rule.Overrides.HTTP = &endpointsHTTPOverride{
-		Selector:        selector,
-		Address:         "http://127.0.0.1:12346",
-		PathTranslation: "APPEND_PATH_TO_ADDRESS",
-		Protocol:        "http/1.1",
-		Deadline:        deadline,
-	}
-	return rule
-}
-
-// assertValidProxySelectors verifies every selector in backend and usage rules matches an RPC on MixerHttpProxyService.
-func assertValidProxySelectors(t *testing.T, backendRules []endpointsBackendRule, usageRules []endpointsUsageRule) {
-	t.Helper()
-	valid := make(map[string]bool, len(pbs.MixerHttpProxyService_ServiceDesc.Methods))
-	for _, m := range pbs.MixerHttpProxyService_ServiceDesc.Methods {
-		valid[pbs.MixerHttpProxyService_ServiceDesc.ServiceName+"."+m.MethodName] = true
-	}
-	for _, r := range backendRules {
-		if !valid[r.Selector] {
-			t.Errorf("backend rule selector %q does not match any MixerHttpProxyService RPC", r.Selector)
-		}
-	}
-	for _, r := range usageRules {
-		if !valid[r.Selector] {
-			t.Errorf("usage rule selector %q does not match any MixerHttpProxyService RPC", r.Selector)
-		}
-	}
-}
-
-// runDifferentialParitySuite sends each case to baselineBaseURL and candidateBaseURL and
-// verifies identical status codes, payloads, media types, and allowlisted headers.
-func runDifferentialParitySuite(t *testing.T, client *http.Client, baselineBaseURL, candidateBaseURL string, cases []parityCase) {
-	t.Helper()
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			baseResp := doParityRequest(t, client, baselineBaseURL, tc)
-			candResp := doParityRequest(t, client, candidateBaseURL, tc)
-
-			if baseResp.status != tc.wantStatus {
-				t.Fatalf("baseline status = %d, want %d; body = %s", baseResp.status, tc.wantStatus, truncateBody(baseResp.body))
-			}
-			if candResp.status != baseResp.status {
-				t.Fatalf("candidate status = %d, baseline status = %d; candidate body = %s; baseline body = %s",
-					candResp.status, baseResp.status, truncateBody(candResp.body), truncateBody(baseResp.body))
-			}
-
-			if tc.wantStatus < 400 {
-				compareResponseBodies(t, tc.compareRawBytes, baseResp.body, candResp.body)
-				if baseCT, candCT := baseResp.headers.Get("Content-Type"), candResp.headers.Get("Content-Type"); baseCT != "" || candCT != "" {
-					compareMediaTypes(t, baseCT, candCT)
-				}
-			} else {
-				compareErrorJSONShape(t, baseResp.body, candResp.body)
-			}
-
-			if tc.checkResponseID {
-				if got, want := candResp.headers.Get("X-Response-Id"), baseResp.headers.Get("X-Response-Id"); got != want || got == "" {
-					t.Errorf("X-Response-Id candidate = %q, baseline = %q", got, want)
-				}
-			}
-			if tc.checkContentDisp {
-				if got, want := candResp.headers.Get("Content-Disposition"), baseResp.headers.Get("Content-Disposition"); got != want || got == "" {
-					t.Errorf("Content-Disposition candidate = %q, baseline = %q", got, want)
-				}
-			}
-		})
 	}
 }
 
@@ -675,60 +433,30 @@ func buildParityCases(largeNodeBody []byte) []parityCase {
 	}
 }
 
-// startEnvoyParityHarness starts the in-process httpserver and only the Envoy/gRPC
-// components requested in opts.
-func startEnvoyParityHarness(tb testing.TB, envoyBin, repoRoot string, opts harnessOptions) *envoyHarness {
+// startEnvoyParityHarness starts an in-process gRPC server, in-process httpserver, and a
+// local Envoy configured from esp/envoy-config.yaml pointing at the test ports.
+func startEnvoyParityHarness(tb testing.TB, envoyBin, repoRoot string) *envoyHarness {
 	tb.Helper()
 
 	fake := &fakeMixerServer{}
 	hc := healthcheck.NewHealthChecker()
-	httpPort, gatewayBaseURL := startGatewayServer(tb, fake, hc)
-	client := &http.Client{Timeout: 30 * time.Second}
-	tmpDir := tb.TempDir()
 
-	var envoyGRPCBaseURL string
-	if opts.withGRPCEnvoy {
-		grpcPort := startFakeGRPCServer(tb, fake, hc)
-		envoyGRPCBaseURL = startGRPCEnvoy(tb, envoyBin, repoRoot, tmpDir, client, grpcPort, httpPort)
-	}
-
-	var envoyHTTPBaseURL string
-	if opts.withHTTPEnvoy {
-		envoyHTTPBaseURL = startHTTPEnvoy(tb, envoyBin, repoRoot, tmpDir, client, httpPort)
-	}
-
-	return &envoyHarness{
-		envoyGRPCBaseURL: envoyGRPCBaseURL,
-		envoyHTTPBaseURL: envoyHTTPBaseURL,
-		gatewayBaseURL:   gatewayBaseURL,
-		client:           client,
-	}
-}
-
-// startFakeGRPCServer launches an in-process gRPC server for fake and registers cleanup.
-func startFakeGRPCServer(tb testing.TB, fake pbs.MixerServer, hc *healthcheck.HealthChecker) int {
-	tb.Helper()
-	lis, err := net.Listen("tcp", "127.0.0.1:0")
+	grpcLis, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		tb.Fatalf("listen gRPC: %v", err)
 	}
-	srv := grpc.NewServer()
-	pbs.RegisterMixerServer(srv, fake)
-	grpc_health_v1.RegisterHealthServer(srv, hc)
-	go func() { _ = srv.Serve(lis) }()
-	tb.Cleanup(srv.Stop)
-	return lis.Addr().(*net.TCPAddr).Port
-}
+	grpcSrv := grpc.NewServer()
+	pbs.RegisterMixerServer(grpcSrv, fake)
+	grpc_health_v1.RegisterHealthServer(grpcSrv, hc)
+	go func() { _ = grpcSrv.Serve(grpcLis) }()
+	tb.Cleanup(grpcSrv.Stop)
 
-// startGatewayServer launches an in-process httpserver for fake and registers cleanup.
-func startGatewayServer(tb testing.TB, fake pbs.MixerServer, hc *healthcheck.HealthChecker) (int, string) {
-	tb.Helper()
 	mcpEcho := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/plain")
 		w.WriteHeader(http.StatusOK)
 		_, _ = io.WriteString(w, "mcp:"+r.URL.Path)
 	})
-	handler, err := NewHandler(context.Background(), Options{
+	httpHandler, err := NewHandler(context.Background(), Options{
 		MixerServer:   fake,
 		MCPHandler:    mcpEcho,
 		HealthChecker: hc,
@@ -737,62 +465,48 @@ func startGatewayServer(tb testing.TB, fake pbs.MixerServer, hc *healthcheck.Hea
 	if err != nil {
 		tb.Fatalf("NewHandler(): %v", err)
 	}
-	lis, err := net.Listen("tcp", "127.0.0.1:0")
+	httpLis, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		tb.Fatalf("listen HTTP: %v", err)
 	}
-	srv := &http.Server{Handler: handler}
-	go func() { _ = srv.Serve(lis) }()
-	tb.Cleanup(func() { _ = srv.Close() })
-	return lis.Addr().(*net.TCPAddr).Port, fmt.Sprintf("http://%s", lis.Addr().String())
-}
+	httpSrv := &http.Server{Handler: httpHandler}
+	go func() { _ = httpSrv.Serve(httpLis) }()
+	tb.Cleanup(func() { _ = httpSrv.Close() })
 
-// startGRPCEnvoy compiles a fresh descriptor set and launches Envoy with the legacy gRPC transcoder config.
-func startGRPCEnvoy(tb testing.TB, envoyBin, repoRoot, tmpDir string, client *http.Client, grpcPort, httpPort int) string {
-	tb.Helper()
+	envoyPort := reserveFreePort(tb)
+	tmpDir := tb.TempDir()
 	descriptorPath := compileDescriptorSet(tb, repoRoot, tmpDir)
-	cfgPath, envoyPort := writeTemplatedEnvoyConfig(
+	envoyCfgPath := writeTemplatedEnvoyConfig(
 		tb,
-		legacyEnvoyGRPCConfigTemplate,
-		filepath.Join(tmpDir, "envoy-grpc.yaml"),
-		grpcPort,
-		httpPort,
+		filepath.Join(repoRoot, "esp", "envoy-config.yaml"),
+		tmpDir,
+		envoyPort,
+		grpcLis.Addr().(*net.TCPAddr).Port,
+		httpLis.Addr().(*net.TCPAddr).Port,
 		descriptorPath,
 	)
-	return startEnvoyProcess(tb, envoyBin, client, cfgPath, envoyPort)
-}
 
-// startHTTPEnvoy launches Envoy with esp/envoy-config.yaml forwarding HTTP to httpPort.
-func startHTTPEnvoy(tb testing.TB, envoyBin, repoRoot, tmpDir string, client *http.Client, httpPort int) string {
-	tb.Helper()
-	passthroughRaw := string(mustReadFile(tb, filepath.Join(repoRoot, "esp", "envoy-config.yaml")))
-	cfgPath, envoyPort := writeTemplatedEnvoyConfig(
-		tb,
-		passthroughRaw,
-		filepath.Join(tmpDir, "envoy-http.yaml"),
-		0,
-		httpPort,
-		"",
-	)
-	return startEnvoyProcess(tb, envoyBin, client, cfgPath, envoyPort)
-}
-
-// startEnvoyProcess launches Envoy with cfgPath, registers cleanup, and waits for /version 200.
-func startEnvoyProcess(tb testing.TB, envoyBin string, client *http.Client, cfgPath string, envoyPort int) string {
-	tb.Helper()
-	cmd := exec.Command(envoyBin, "-c", cfgPath, "--log-level", "error", "--base-id", fmt.Sprintf("%d", envoyPort))
-	stderr := &lockedBuffer{}
-	cmd.Stderr = stderr
-	if err := cmd.Start(); err != nil {
-		tb.Fatalf("start envoy (%s): %v", cfgPath, err)
+	envoyCmd := exec.Command(envoyBin, "-c", envoyCfgPath, "--log-level", "error", "--base-id", fmt.Sprintf("%d", envoyPort))
+	envoyStderr := &lockedBuffer{}
+	envoyCmd.Stderr = envoyStderr
+	if err := envoyCmd.Start(); err != nil {
+		tb.Fatalf("start envoy: %v", err)
 	}
 	tb.Cleanup(func() {
-		_ = cmd.Process.Kill()
-		_ = cmd.Wait()
+		_ = envoyCmd.Process.Kill()
+		_ = envoyCmd.Wait()
 	})
-	baseURL := fmt.Sprintf("http://127.0.0.1:%d", envoyPort)
-	waitForEndpointReady(tb, client, baseURL+"/version", stderr)
-	return baseURL
+
+	envoyBaseURL := fmt.Sprintf("http://127.0.0.1:%d", envoyPort)
+	gatewayBaseURL := fmt.Sprintf("http://%s", httpLis.Addr().String())
+	client := &http.Client{Timeout: 30 * time.Second}
+	waitForEndpointReady(tb, client, envoyBaseURL+"/version", envoyStderr)
+
+	return &envoyHarness{
+		envoyBaseURL:   envoyBaseURL,
+		gatewayBaseURL: gatewayBaseURL,
+		client:         client,
+	}
 }
 
 // compileDescriptorSet compiles proto/ into a fresh FileDescriptorSet in tmpDir
@@ -833,22 +547,23 @@ func collectProtoFiles(root string) ([]string, error) {
 	return files, err
 }
 
-// writeTemplatedEnvoyConfig adapts an Envoy YAML template to ephemeral localhost ports
-// and returns the written file path along with the reserved Envoy listener port.
-func writeTemplatedEnvoyConfig(tb testing.TB, rawTemplate, outPath string, grpcPort, httpPort int, descriptorPath string) (string, int) {
+// writeTemplatedEnvoyConfig adapts esp/envoy-config.yaml to ephemeral ports and descriptor path.
+func writeTemplatedEnvoyConfig(tb testing.TB, srcPath, tmpDir string, envoyPort, grpcPort, httpPort int, descriptorPath string) string {
 	tb.Helper()
-	envoyPort := reserveFreePort(tb)
+	raw := string(mustReadFile(tb, srcPath))
 	replacer := strings.NewReplacer(
 		"port_value: 8081", fmt.Sprintf("port_value: %d", envoyPort),
 		"port_value: 12345", fmt.Sprintf("port_value: %d", grpcPort),
 		"port_value: 12346", fmt.Sprintf("port_value: %d", httpPort),
 		`proto_descriptor: "mixer-grpc.pb"`, fmt.Sprintf("proto_descriptor: %q", descriptorPath),
+		"ignore_unknown_query_parameters: true", "ignore_unknown_query_parameters: true\n                      query_param_unescape_plus: true",
 		"address: 0.0.0.0", "address: 127.0.0.1",
 	)
-	if err := os.WriteFile(outPath, []byte(replacer.Replace(rawTemplate)), 0o600); err != nil {
-		tb.Fatalf("write envoy config %s: %v", outPath, err)
+	outPath := filepath.Join(tmpDir, "envoy-test.yaml")
+	if err := os.WriteFile(outPath, []byte(replacer.Replace(raw)), 0o600); err != nil {
+		tb.Fatalf("write envoy config: %v", err)
 	}
-	return outPath, envoyPort
+	return outPath
 }
 
 // reserveFreePort finds an available localhost TCP port for Envoy to bind.
@@ -914,60 +629,61 @@ func doParityRequest(t *testing.T, client *http.Client, baseURL string, tc parit
 }
 
 // compareResponseBodies compares raw bytes or semantically unmarshaled JSON.
-func compareResponseBodies(t *testing.T, raw bool, baseBody, candBody []byte) {
+func compareResponseBodies(t *testing.T, raw bool, envoyBody, gwBody []byte) {
 	t.Helper()
 	if raw {
-		if diff := cmp.Diff(string(baseBody), string(candBody)); diff != "" {
-			t.Errorf("raw body mismatch (-baseline +candidate):\n%s", diff)
+		if diff := cmp.Diff(string(envoyBody), string(gwBody)); diff != "" {
+			t.Errorf("raw body mismatch (-envoy +gateway):\n%s", diff)
 		}
 		return
 	}
-	var baseVal, candVal any
-	if err := json.Unmarshal(baseBody, &baseVal); err != nil {
-		t.Fatalf("unmarshal baseline JSON: %v; body = %s", err, truncateBody(baseBody))
+	var envoyVal, gwVal any
+	if err := json.Unmarshal(envoyBody, &envoyVal); err != nil {
+		t.Fatalf("unmarshal envoy JSON: %v; body = %s", err, truncateBody(envoyBody))
 	}
-	if err := json.Unmarshal(candBody, &candVal); err != nil {
-		t.Fatalf("unmarshal candidate JSON: %v; body = %s", err, truncateBody(candBody))
+	if err := json.Unmarshal(gwBody, &gwVal); err != nil {
+		t.Fatalf("unmarshal gateway JSON: %v; body = %s", err, truncateBody(gwBody))
 	}
-	if diff := cmp.Diff(baseVal, candVal); diff != "" {
-		t.Errorf("JSON body mismatch (-baseline +candidate):\n%s", diff)
+	if diff := cmp.Diff(envoyVal, gwVal); diff != "" {
+		t.Errorf("JSON body mismatch (-envoy +gateway):\n%s", diff)
 	}
 }
 
-// compareErrorJSONShape verifies both endpoints return JSON error payloads with matching code and message fields.
-func compareErrorJSONShape(t *testing.T, baseBody, candBody []byte) {
+// compareErrorJSONShape verifies both Envoy and gateway return JSON error payloads with matching code and message fields.
+func compareErrorJSONShape(t *testing.T, envoyBody, gwBody []byte) {
 	t.Helper()
-	var baseErr, candErr errorPayload
-	if err := json.Unmarshal(baseBody, &baseErr); err != nil {
-		if err2 := json.Unmarshal(candBody, &candErr); err2 != nil || candErr.Code == nil || candErr.Message == nil {
-			t.Errorf("expected candidate JSON error with code and message, got %s", truncateBody(candBody))
+	var envoyErr, gwErr errorPayload
+	if err := json.Unmarshal(envoyBody, &envoyErr); err != nil {
+		// Envoy sometimes returns plain-text 400 on malformed JSON; verify gateway still returns JSON error.
+		if err2 := json.Unmarshal(gwBody, &gwErr); err2 != nil || gwErr.Code == nil || gwErr.Message == nil {
+			t.Errorf("expected gateway JSON error with code and message, got %s", truncateBody(gwBody))
 		}
 		return
 	}
-	if err := json.Unmarshal(candBody, &candErr); err != nil {
-		t.Fatalf("unmarshal candidate error JSON: %v; body = %s", err, truncateBody(candBody))
+	if err := json.Unmarshal(gwBody, &gwErr); err != nil {
+		t.Fatalf("unmarshal gateway error JSON: %v; body = %s", err, truncateBody(gwBody))
 	}
-	if baseErr.Code == nil || baseErr.Message == nil || candErr.Code == nil || candErr.Message == nil {
-		t.Fatalf("error payload missing code or message: baseline=%s candidate=%s", truncateBody(baseBody), truncateBody(candBody))
+	if envoyErr.Code == nil || envoyErr.Message == nil || gwErr.Code == nil || gwErr.Message == nil {
+		t.Fatalf("error payload missing code or message: envoy=%s gateway=%s", truncateBody(envoyBody), truncateBody(gwBody))
 	}
-	if diff := cmp.Diff(baseErr, candErr); diff != "" {
-		t.Errorf("error JSON mismatch (-baseline +candidate):\n%s", diff)
+	if diff := cmp.Diff(envoyErr, gwErr); diff != "" {
+		t.Errorf("error JSON mismatch (-envoy +gateway):\n%s", diff)
 	}
 }
 
 // compareMediaTypes verifies the base MIME type matches (ignoring optional charset params).
-func compareMediaTypes(t *testing.T, baseCT, candCT string) {
+func compareMediaTypes(t *testing.T, envoyCT, gwCT string) {
 	t.Helper()
-	bType, _, err := mime.ParseMediaType(baseCT)
+	eType, _, err := mime.ParseMediaType(envoyCT)
 	if err != nil {
-		t.Fatalf("parse baseline Content-Type %q: %v", baseCT, err)
+		t.Fatalf("parse envoy Content-Type %q: %v", envoyCT, err)
 	}
-	cType, _, err := mime.ParseMediaType(candCT)
+	gType, _, err := mime.ParseMediaType(gwCT)
 	if err != nil {
-		t.Fatalf("parse candidate Content-Type %q: %v", candCT, err)
+		t.Fatalf("parse gateway Content-Type %q: %v", gwCT, err)
 	}
-	if bType != cType {
-		t.Errorf("Content-Type media type candidate = %q, baseline = %q", cType, bType)
+	if eType != gType {
+		t.Errorf("Content-Type media type gateway = %q, envoy = %q", gType, eType)
 	}
 }
 
