@@ -14,21 +14,15 @@
 
 # Image for mixer server
 
-# Stage 1: Build protobuf descriptors and static Go binaries.
+# Stage 1: Build Cloud Endpoints descriptor and static Go binaries.
 FROM golang:1.26-alpine3.24 AS builder
-
-ENV PROTOC_GEN_GO_VERSION="1.30.0"
-ENV PROTOC_GEN_GO_GRPC_VERSION="1.3.0"
-ENV PROTOC_GEN_GRPC_GATEWAY_VERSION="2.30.0"
 
 WORKDIR /mixer
 
-# Install protoc and Go protobuf plugins.
+# Install protoc for the Cloud Endpoints descriptor set (mixer-grpc.pb).
+# Go protobuf and grpc-gateway bindings are checked in under internal/proto/.
 RUN apk update && \
-    apk add --no-cache protobuf-dev && \
-    go install google.golang.org/protobuf/cmd/protoc-gen-go@v${PROTOC_GEN_GO_VERSION} && \
-    go install google.golang.org/grpc/cmd/protoc-gen-go-grpc@v${PROTOC_GEN_GO_GRPC_VERSION} && \
-    go install github.com/grpc-ecosystem/grpc-gateway/v2/protoc-gen-grpc-gateway@v${PROTOC_GEN_GRPC_GATEWAY_VERSION}
+    apk add --no-cache protobuf-dev
 
 # Docker cache: Download modules
 COPY go.mod go.sum /mixer/
@@ -38,23 +32,14 @@ RUN go mod download -x
 COPY proto/ proto
 COPY internal/ internal
 
-# Build protobuf
+# Build Cloud Endpoints descriptor set (Go bindings are checked in under internal/proto/).
 RUN protoc \
     --descriptor_set_out mixer-grpc.pb \
     --include_imports \
     --include_source_info \
     --proto_path=proto \
-    --go_out=paths=source_relative:internal/proto \
-    --go-grpc_out=paths=source_relative:internal/proto \
-    --go-grpc_opt=require_unimplemented_servers=false \
     --experimental_allow_proto3_optional \
-    proto/*.proto proto/**/*.proto && \
-    protoc \
-    --proto_path=proto \
-    --grpc-gateway_out=paths=source_relative:internal/proto \
-    --grpc-gateway_opt=generate_unbound_methods=false \
-    --experimental_allow_proto3_optional \
-    proto/service/mixer.proto
+    proto/*.proto proto/**/*.proto
 
 # Add the grpc_health_probe
 ARG TARGETARCH
