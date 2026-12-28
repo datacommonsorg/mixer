@@ -22,17 +22,9 @@ import (
 	pb "github.com/datacommonsorg/mixer/internal/proto"
 	"github.com/datacommonsorg/mixer/internal/server/recon"
 	"github.com/datacommonsorg/mixer/internal/server/stat"
-	"github.com/datacommonsorg/mixer/internal/server/translator"
 	"github.com/datacommonsorg/mixer/internal/sqldb/sqlquery"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
-
-// Query implements API for Mixer.Query.
-func (s *Server) Query(ctx context.Context, in *pb.QueryRequest) (
-	*pb.QueryResponse, error,
-) {
-	return translator.Query(ctx, in, s.metadata, s.store)
-}
 
 // GetStats implements API for Mixer.GetStats.
 // Endpoint: /stat/set/series

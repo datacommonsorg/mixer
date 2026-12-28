@@ -29,7 +29,7 @@ import (
 	"google.golang.org/api/iterator"
 )
 
-// Query implements API for Mixer.Query.
+// Query translates and executes a SPARQL query against BigQuery.
 func Query(
 	ctx context.Context,
 	in *pb.QueryRequest,
