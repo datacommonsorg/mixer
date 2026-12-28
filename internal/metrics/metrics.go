@@ -28,6 +28,7 @@ import (
 	"net/http"
 
 	grpc_middleware "github.com/grpc-ecosystem/go-grpc-middleware"
+	"github.com/grpc-ecosystem/grpc-gateway/v2/runtime"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
@@ -187,13 +188,21 @@ func getShortMethodName(fullMethod string) string {
 	return shortMethodName
 }
 
-// Retrieves the RPC method name from the context.
+// contextWithRPCMethod returns a derived context carrying the short RPC method name for metrics.
+func contextWithRPCMethod(ctx context.Context, fullMethod string) context.Context {
+	return context.WithValue(ctx, rpcMethodContextKey, getShortMethodName(fullMethod))
+}
+
+// Retrieves the RPC method name from the context, falling back to grpc-gateway's
+// annotated RPC method when serving in-process HTTP requests.
 func getRpcMethod(ctx context.Context) string {
-	methodName, ok := ctx.Value(rpcMethodContextKey).(string)
-	if !ok {
-		return unknownMethodName
+	if methodName, ok := ctx.Value(rpcMethodContextKey).(string); ok && methodName != "" {
+		return methodName
 	}
-	return methodName
+	if fullMethod, ok := runtime.RPCMethod(ctx); ok && fullMethod != "" {
+		return getShortMethodName(fullMethod)
+	}
+	return unknownMethodName
 }
 
 // NewContext creates a new context for mirroring, copying over the RPC method
@@ -209,8 +218,7 @@ func InjectMethodNameUnaryInterceptor(
 	info *grpc.UnaryServerInfo,
 	handler grpc.UnaryHandler,
 ) (any, error) {
-	newCtx := context.WithValue(ctx, rpcMethodContextKey, getShortMethodName(info.FullMethod))
-	return handler(newCtx, req)
+	return handler(contextWithRPCMethod(ctx, info.FullMethod), req)
 }
 
 // For streaming RPC endpoints, extracts the RPC method name and adds it to the context.
@@ -221,11 +229,7 @@ func InjectMethodNameStreamInterceptor(
 	handler grpc.StreamHandler,
 ) error {
 	newStream := grpc_middleware.WrapServerStream(ss)
-	newStream.WrappedContext = context.WithValue(
-		ss.Context(),
-		rpcMethodContextKey,
-		getShortMethodName(info.FullMethod),
-	)
+	newStream.WrappedContext = contextWithRPCMethod(ss.Context(), info.FullMethod)
 	return handler(srv, newStream)
 }
 
