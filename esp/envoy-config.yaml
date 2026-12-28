@@ -12,8 +12,8 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 #
-# This is an envoy config that can be used to translate http -> grpc
-# for developing mixer locally.
+# Envoy config that forwards HTTP requests directly to Mixer's native HTTP server
+# on port 12346 (no gRPC transcoding).
 static_resources:
   listeners:
     - name: restlistener
@@ -26,7 +26,7 @@ static_resources:
             - name: envoy.filters.network.http_connection_manager
               typed_config:
                 "@type": type.googleapis.com/envoy.extensions.filters.network.http_connection_manager.v3.HttpConnectionManager
-                stat_prefix: grpc_json
+                stat_prefix: mixer_http
                 codec_type: AUTO
                 route_config:
                   name: local_route
@@ -37,57 +37,32 @@ static_resources:
                         - match:
                             prefix: "/mcp"
                           route:
-                            cluster: mcp_http_server
+                            cluster: mixer_http_server
                             timeout: 300s
                         - match:
                             prefix: "/"
                           route:
-                            cluster: grpcserver
+                            cluster: mixer_http_server
                             timeout: 60s
                 http_filters:
-                  - name: envoy.filters.http.grpc_json_transcoder
-                    typed_config:
-                      "@type": type.googleapis.com/envoy.extensions.filters.http.grpc_json_transcoder.v3.GrpcJsonTranscoder
-                      proto_descriptor: "mixer-grpc.pb"
-                      services: ["datacommons.Mixer"]
-                      convert_grpc_status: true
-                      print_options:
-                        always_print_enums_as_ints: false
-                        preserve_proto_field_names: false
-                      ignore_unknown_query_parameters: true
                   - name: envoy.filters.http.router
                     typed_config:
                       "@type": type.googleapis.com/envoy.extensions.filters.http.router.v3.Router
 
   clusters:
-    - name: mcp_http_server
-      connect_timeout: 60s
-      type: logical_dns
-      lb_policy: round_robin
-      dns_lookup_family: V4_ONLY
-      load_assignment:
-        cluster_name: mcp_http_server
-        endpoints:
-          - lb_endpoints:
-              - endpoint:
-                  address:
-                    socket_address:
-                      address: 0.0.0.0
-                      port_value: 12346
-    - name: grpcserver
+    - name: mixer_http_server
       connect_timeout: 60s
       # Response buffer size limit
       per_connection_buffer_limit_bytes: 1073741824 # 1GB
       type: logical_dns
       lb_policy: round_robin
       dns_lookup_family: V4_ONLY
-      http2_protocol_options: {}
       load_assignment:
-        cluster_name: grpcserver
+        cluster_name: mixer_http_server
         endpoints:
           - lb_endpoints:
               - endpoint:
                   address:
                     socket_address:
-                      address: 0.0.0.0
-                      port_value: 12345
+                      address: 127.0.0.1
+                      port_value: 12346
