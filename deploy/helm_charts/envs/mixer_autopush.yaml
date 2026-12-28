@@ -43,6 +43,8 @@ ingress:
 esp:
   transcodingIgnoreUnknownQueryParameters: true
   transcodingQueryParametersDisableUnescapePlus: false
+  # Read by website's scripts/deploy_cloud_esp.sh to select esp/endpoints_http.yaml.tmpl.
+  use_http_routing: true
 
 # GCP level config.
 ip: 34.117.145.125

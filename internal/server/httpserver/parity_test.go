@@ -184,7 +184,7 @@ type harnessOptions struct {
 	withHTTPEnvoy bool
 }
 
-// endpointsTemplate models the relevant fields of esp/endpoints.yaml.tmpl for static validation.
+// endpointsTemplate models the relevant fields of esp/endpoints_http.yaml.tmpl for static validation.
 type endpointsTemplate struct {
 	APIs []struct {
 		Name string `yaml:"name"`
@@ -197,7 +197,7 @@ type endpointsTemplate struct {
 	} `yaml:"usage"`
 }
 
-// endpointsHTTPOverride models overrides_by_request_protocol.http in esp/endpoints.yaml.tmpl.
+// endpointsHTTPOverride models overrides_by_request_protocol.http in esp/endpoints_http.yaml.tmpl.
 type endpointsHTTPOverride struct {
 	Selector        string `yaml:"selector"`
 	Address         string `yaml:"address"`
@@ -206,7 +206,7 @@ type endpointsHTTPOverride struct {
 	Deadline        int    `yaml:"deadline"`
 }
 
-// endpointsBackendRule models a backend.rules entry in esp/endpoints.yaml.tmpl.
+// endpointsBackendRule models a backend.rules entry in esp/endpoints_http.yaml.tmpl.
 type endpointsBackendRule struct {
 	Selector        string `yaml:"selector"`
 	Address         string `yaml:"address"`
@@ -217,7 +217,7 @@ type endpointsBackendRule struct {
 	} `yaml:"overrides_by_request_protocol"`
 }
 
-// endpointsUsageRule models a usage.rules entry in esp/endpoints.yaml.tmpl.
+// endpointsUsageRule models a usage.rules entry in esp/endpoints_http.yaml.tmpl.
 type endpointsUsageRule struct {
 	Selector               string `yaml:"selector"`
 	AllowUnregisteredCalls bool   `yaml:"allow_unregistered_calls"`
@@ -225,11 +225,11 @@ type endpointsUsageRule struct {
 
 func TestEndpointsTemplateValid(t *testing.T) {
 	repoRoot := findRepoRoot(t)
-	raw := mustReadFile(t, filepath.Join(repoRoot, "esp", "endpoints.yaml.tmpl"))
+	raw := mustReadFile(t, filepath.Join(repoRoot, "esp", "endpoints_http.yaml.tmpl"))
 
 	var tmpl endpointsTemplate
 	if err := yaml.Unmarshal(raw, &tmpl); err != nil {
-		t.Fatalf("yaml.Unmarshal(endpoints.yaml.tmpl): %v", err)
+		t.Fatalf("yaml.Unmarshal(endpoints_http.yaml.tmpl): %v", err)
 	}
 
 	gotAPIs := make([]string, 0, len(tmpl.APIs))

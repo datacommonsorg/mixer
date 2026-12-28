@@ -13,7 +13,7 @@
 # limitations under the License.
 
 # This template is used to generate endpoints.yaml which is deployed to Cloud
-# Endpoints whenever http_proxy.proto is updated.
+# Endpoints whenever mixer.proto is updated.
 
 # The configuration schema is defined by service.proto file
 # https://github.com/googleapis/googleapis/blob/master/google/api/service.proto
@@ -27,7 +27,8 @@ name:
 title:
 
 apis:
-  - name: datacommons.MixerHttpProxyService
+  - name: datacommons.Mixer
+  - name: datacommons.HttpProxyService
 
 endpoints:
 - target:
@@ -35,45 +36,24 @@ endpoints:
 
 backend:
   rules:
-    # Route /mcp to the HTTP service on port 12346 (300s deadline).
-    - selector: "datacommons.MixerHttpProxyService.HttpProxy"
+    # Default timeout for the ESP and mixer GRPC server.
+    - selector: "datacommons.Mixer.*"
+      deadline: 60
+    # Route /mcp to the HTTP service on port 12346
+    - selector: "datacommons.HttpProxyService.HttpProxy"
       address: "http://127.0.0.1:12346"
       path_translation: APPEND_PATH_TO_ADDRESS
       deadline: 300
       overrides_by_request_protocol:
         http:
-          selector: "datacommons.MixerHttpProxyService.HttpProxy"
+          selector: "datacommons.HttpProxyService.HttpProxy"
           address: "http://127.0.0.1:12346"
           path_translation: APPEND_PATH_TO_ADDRESS
           protocol: "http/1.1"
           deadline: 300
-    # Route /version to the HTTP service on port 12346 (60s deadline, no API key required).
-    - selector: "datacommons.MixerHttpProxyService.VersionProxy"
-      address: "http://127.0.0.1:12346"
-      path_translation: APPEND_PATH_TO_ADDRESS
-      deadline: 60
-      overrides_by_request_protocol:
-        http:
-          selector: "datacommons.MixerHttpProxyService.VersionProxy"
-          address: "http://127.0.0.1:12346"
-          path_translation: APPEND_PATH_TO_ADDRESS
-          protocol: "http/1.1"
-          deadline: 60
-    # Route all other Mixer REST and SDMX endpoints to the HTTP service on port 12346 (60s deadline).
-    - selector: "datacommons.MixerHttpProxyService.ApiProxy"
-      address: "http://127.0.0.1:12346"
-      path_translation: APPEND_PATH_TO_ADDRESS
-      deadline: 60
-      overrides_by_request_protocol:
-        http:
-          selector: "datacommons.MixerHttpProxyService.ApiProxy"
-          address: "http://127.0.0.1:12346"
-          path_translation: APPEND_PATH_TO_ADDRESS
-          protocol: "http/1.1"
-          deadline: 60
 
 usage:
   rules:
-  # Only allow /version without an API key; all other routes require one.
-  - selector: "datacommons.MixerHttpProxyService.VersionProxy"
+  # # Only allow /version without an API key; all other RPCs require one.
+  - selector: "datacommons.Mixer.GetVersion"
     allow_unregistered_calls: true
