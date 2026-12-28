@@ -34,6 +34,12 @@ if [[ "$protoc_version" != "$required_version" ]]; then
   exit 1
 fi
 
+# Check for protoc-gen-grpc-gateway
+if ! command -v protoc-gen-grpc-gateway &> /dev/null; then
+  echo "Error: 'protoc-gen-grpc-gateway' not found. Install it with: go install github.com/grpc-ecosystem/grpc-gateway/v2/protoc-gen-grpc-gateway@v2.30.0"
+  exit 1
+fi
+
 echo "Compiling proto files..."
 
 # Navigate to repo root directory
@@ -51,5 +57,12 @@ protoc \
   --include_source_info \
   --descriptor_set_out mixer-grpc.pb \
   proto/*.proto proto/**/*.proto
+
+protoc \
+  --proto_path=proto \
+  --grpc-gateway_out=paths=source_relative:internal/proto \
+  --grpc-gateway_opt=generate_unbound_methods=false \
+  --experimental_allow_proto3_optional \
+  proto/service/mixer.proto
 
 echo "Compilation successful!"
