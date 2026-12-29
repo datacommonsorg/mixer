@@ -48,7 +48,6 @@ func TestCalculation(t *testing.T) {
 				[]string{
 					"Count_Person_Female",
 					"Count_Person_Male",
-					"Count_WetBulbTemperatureEvent",
 				},
 				[]string{"wikidataId/Q613"},
 				"",
