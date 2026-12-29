@@ -209,7 +209,8 @@ func GetV2ObservationCmpOpts() []cmp.Option {
 		return cmp.Equal(x, y,
 			protocmp.Transform(),
 			protocmp.IgnoreFields(x, "facets"),
-			protocmp.IgnoreFields(&pbv2.FacetObservation{}, "facet_id"))
+			protocmp.IgnoreFields(&pbv2.FacetObservation{}, "facet_id"),
+			protocmp.IgnoreFields(&pb.PointStat{}, "raw_value"))
 	})
 
 	return []cmp.Option{

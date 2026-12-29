@@ -16,6 +16,7 @@ package agent
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"slices"
 	"strings"
@@ -625,7 +626,7 @@ func TestV2GetObservations(t *testing.T) {
 						Variable: &ObservationNode{Dcid: "Percent_Person_Obesity", Name: "Obesity Prevalence"},
 						Data: &Table{
 							Columns: []string{"observationAbout", "date", "value"},
-							Rows:    [][]any{{"country/USA", "2022", 33.6}},
+							Rows:    [][]any{{"country/USA", "2022", json.Number("33.6")}},
 						},
 						SourceMetadata: &V2ObservationSourceMeta{
 							SourceID:      "cdc-facet",
@@ -640,8 +641,8 @@ func TestV2GetObservations(t *testing.T) {
 						Data: &Table{
 							Columns: []string{"observationAbout", "date", "value"},
 							Rows: [][]any{
-								{"country/CAN", "2023", 40097761.0},
-								{"country/USA", "2023", 334914895.0},
+								{"country/CAN", "2023", json.Number("40097761")},
+								{"country/USA", "2023", json.Number("334914895")},
 							},
 						},
 						SourceMetadata: &V2ObservationSourceMeta{
@@ -696,7 +697,7 @@ func TestV2GetObservations(t *testing.T) {
 						Variable: &ObservationNode{Dcid: "Count_Person", Name: "Total Population"},
 						Data: &Table{
 							Columns: []string{"observationAbout", "date", "value"},
-							Rows:    [][]any{{"country/USA", "2024", 340110988.0}},
+							Rows:    [][]any{{"country/USA", "2024", json.Number("340110988")}},
 						},
 						SourceMetadata: &V2ObservationSourceMeta{
 							SourceID:      "pep-facet",
@@ -742,7 +743,7 @@ func TestV2GetObservations(t *testing.T) {
 						Variable: &ObservationNode{Dcid: "Count_Person", Name: "Total Population"},
 						Data: &Table{
 							Columns: []string{"observationAbout", "date", "value"},
-							Rows:    [][]any{{"country/USA", "2024", 340110988.0}},
+							Rows:    [][]any{{"country/USA", "2024", json.Number("340110988")}},
 						},
 						SourceMetadata: &V2ObservationSourceMeta{
 							SourceID:      "pep-facet",
@@ -813,8 +814,8 @@ func TestV2GetObservations(t *testing.T) {
 						Data: &Table{
 							Columns: []string{"donor", "recipient", "date", "value"},
 							Rows: [][]any{
-								{"country/USA", "country/CAN", "2021", 120.0},
-								{"country/USA", "country/KEN", "2022", 950.0},
+								{"country/USA", "country/CAN", "2021", json.Number("120")},
+								{"country/USA", "country/KEN", "2022", json.Number("950")},
 							},
 						},
 						SourceMetadata: &V2ObservationSourceMeta{
@@ -882,8 +883,8 @@ func TestV2GetObservations(t *testing.T) {
 						Data: &Table{
 							Columns: []string{"donor", "recipient", "date", "value"},
 							Rows: [][]any{
-								{"country/USA", "country/KEN", "2021", 900.0},
-								{"country/USA", "country/KEN", "2022", 950.0},
+								{"country/USA", "country/KEN", "2021", json.Number("900")},
+								{"country/USA", "country/KEN", "2022", json.Number("950")},
 							},
 						},
 						SourceMetadata: &V2ObservationSourceMeta{
@@ -996,10 +997,10 @@ func TestV2GetObservations(t *testing.T) {
 						Data: &Table{
 							Columns: []string{"observationAbout", "sourceCounty", "date", "value"},
 							Rows: [][]any{
-								{"geoId/06001", "geoId/06001", "2022", 40.0},
-								{"geoId/06001", "geoId/06085", "2022", 30.0},
-								{"geoId/06085", "geoId/06001", "2022", 20.0},
-								{"geoId/06085", "geoId/06085", "2022", 10.0},
+								{"geoId/06001", "geoId/06001", "2022", json.Number("40")},
+								{"geoId/06001", "geoId/06085", "2022", json.Number("30")},
+								{"geoId/06085", "geoId/06001", "2022", json.Number("20")},
+								{"geoId/06085", "geoId/06085", "2022", json.Number("10")},
 							},
 						},
 						SourceMetadata: &V2ObservationSourceMeta{
@@ -1058,8 +1059,8 @@ func TestV2GetObservations(t *testing.T) {
 						Data: &Table{
 							Columns: []string{"observationAbout", "date", "value"},
 							Rows: [][]any{
-								{"country/USA", "2019", 328000000.0},
-								{"country/USA", "2020-06", 331000000.0},
+								{"country/USA", "2019", json.Number("328000000")},
+								{"country/USA", "2020-06", json.Number("331000000")},
 							},
 						},
 						SourceMetadata: &V2ObservationSourceMeta{
@@ -1264,7 +1265,7 @@ func TestV2GetObservations(t *testing.T) {
 						Variable: &ObservationNode{Dcid: "Count_Person"},
 						Data: &Table{
 							Columns: []string{"observationAbout", "date", "value"},
-							Rows:    [][]any{{"country/USA", "2024", 340110988.0}},
+							Rows:    [][]any{{"country/USA", "2024", json.Number("340110988")}},
 						},
 						SourceMetadata: &V2ObservationSourceMeta{
 							SourceID:   "pep-facet",

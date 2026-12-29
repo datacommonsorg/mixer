@@ -16,9 +16,11 @@ package agent
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"slices"
 	"sort"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -329,8 +331,8 @@ func TestGetObservations(t *testing.T) {
 			Data: &Table{
 				Columns: []string{"observationAbout", "date", "value"},
 				Rows: [][]any{
-					{"geoId/06001", "2021", float64(1682353)},
-					{"geoId/06003", "2020", float64(1204)},
+					{"geoId/06001", "2021", json.Number("1682353")},
+					{"geoId/06003", "2020", json.Number("1204")},
 				},
 			},
 			SourceMetadata: &ObservationFacetMetadata{
@@ -419,7 +421,7 @@ func TestGetObservations(t *testing.T) {
 			Data: &Table{
 				Columns: []string{"observationAbout", "date", "value"},
 				Rows: [][]any{
-					{"geoId/06001", "2020", float64(1671329)},
+					{"geoId/06001", "2020", json.Number("1671329")},
 				},
 			},
 			SourceMetadata: &ObservationFacetMetadata{
@@ -591,7 +593,7 @@ func TestGetObservations(t *testing.T) {
 		}
 
 		wantRows := [][]any{
-			{"geoId/06001", "2020", float64(12)},
+			{"geoId/06001", "2020", json.Number("12")},
 		}
 
 		if diff := cmp.Diff(wantRows, got.Data.Rows); diff != "" {
@@ -644,8 +646,8 @@ func TestGetObservations(t *testing.T) {
 		}
 
 		wantRows := [][]any{
-			{"geoId/06001", "2019", float64(10)},
-			{"geoId/06001", "2020", float64(12)},
+			{"geoId/06001", "2019", json.Number("10")},
+			{"geoId/06001", "2020", json.Number("12")},
 		}
 
 		if diff := cmp.Diff(wantRows, got.Data.Rows); diff != "" {
@@ -702,8 +704,8 @@ func TestGetObservations(t *testing.T) {
 		}
 
 		wantRows := [][]any{
-			{"geoId/06001", "2019", float64(10)},
-			{"geoId/06001", "2020", float64(12)},
+			{"geoId/06001", "2019", json.Number("10")},
+			{"geoId/06001", "2020", json.Number("12")},
 		}
 
 		if diff := cmp.Diff(wantRows, got.Data.Rows); diff != "" {
@@ -757,7 +759,7 @@ func TestGetObservations(t *testing.T) {
 		}
 
 		wantRows := [][]any{
-			{"geoId/06001", "2020-01", float64(12)},
+			{"geoId/06001", "2020-01", json.Number("12")},
 		}
 
 		if diff := cmp.Diff(wantRows, got.Data.Rows); diff != "" {
@@ -844,7 +846,7 @@ func TestGetObservationsSdmxFacetSelection(t *testing.T) {
 				},
 				Data: &Table{
 					Columns: []string{"observationAbout", "date", "value"},
-					Rows:    [][]any{{"geoId/06001", "2020", float64(1)}},
+					Rows:    [][]any{{"geoId/06001", "2020", json.Number("1")}},
 				},
 				SourceMetadata: &ObservationFacetMetadata{SourceID: "f1"},
 				AlternativeSources: []*AlternativeSource{
@@ -870,7 +872,7 @@ func TestGetObservationsSdmxFacetSelection(t *testing.T) {
 				},
 				Data: &Table{
 					Columns: []string{"observationAbout", "date", "value"},
-					Rows:    [][]any{{"geoId/06001", "2020", float64(1)}},
+					Rows:    [][]any{{"geoId/06001", "2020", json.Number("1")}},
 				},
 				SourceMetadata: &ObservationFacetMetadata{SourceID: "f1"},
 				AlternativeSources: []*AlternativeSource{
@@ -916,8 +918,8 @@ func TestGetObservationsSdmxFacetSelection(t *testing.T) {
 				Data: &Table{
 					Columns: []string{"observationAbout", "date", "value"},
 					Rows: [][]any{
-						{"geoId/06001", "2020", float64(1)},
-						{"geoId/06003", "2019", float64(1)},
+						{"geoId/06001", "2020", json.Number("1")},
+						{"geoId/06003", "2019", json.Number("1")},
 					},
 				},
 				SourceMetadata: &ObservationFacetMetadata{SourceID: "f2"},
@@ -1079,5 +1081,67 @@ func TestFetchEntityPropertiesPagination(t *testing.T) {
 				t.Errorf("fetchEntityProperties() mismatch (-want +got):\n%s", diff)
 			}
 		})
+	}
+}
+
+func TestGetObservationsPreservesSignificantFigures(t *testing.T) {
+	mock := &obsMockMixer{
+		sdmxDataFn: func(ctx context.Context, in *sdmxpb.SdmxDataQuery) (*sdmxpb.SdmxDataResult, error) {
+			return &sdmxpb.SdmxDataResult{
+				Series: []*sdmxpb.SdmxTimeSeries{
+					{
+						Dimensions: map[string]string{
+							"variableMeasured": "Count_Person",
+							"observationAbout": "country/USA",
+							"provenance":       "dc/base",
+						},
+						Attributes: map[string]string{
+							"facetId": "facet1",
+						},
+						Points: []*sdmxpb.SdmxDataPoint{
+							{TimePeriod: "2020", ObservationValue: "1.50"},
+							{TimePeriod: "2021", ObservationValue: "0.00120"},
+							{TimePeriod: "2022", ObservationValue: "12345678901234567"},
+						},
+					},
+				},
+			}, nil
+		},
+	}
+
+	svc := NewService(mock, nil, nil)
+	got, err := svc.GetObservations(context.Background(), &GetObservationsRequest{
+		VariableDcid: "Count_Person",
+		Entities: map[string]*EntityConstraint{
+			"observationAbout": {Dcids: []string{"country/USA"}},
+		},
+		Date: "all",
+	})
+	if err != nil {
+		t.Fatalf("GetObservations() error = %v", err)
+	}
+
+	wantRows := [][]any{
+		{"country/USA", "2020", json.Number("1.50")},
+		{"country/USA", "2021", json.Number("0.00120")},
+		{"country/USA", "2022", json.Number("12345678901234567")},
+	}
+	if diff := cmp.Diff(wantRows, got.Data.Rows); diff != "" {
+		t.Fatalf("Data.Rows mismatch (-want +got):\n%s", diff)
+	}
+
+	jsonBytes, err := json.Marshal(got)
+	if err != nil {
+		t.Fatalf("json.Marshal() error = %v", err)
+	}
+	jsonStr := string(jsonBytes)
+	for _, want := range []string{
+		`["country/USA","2020",1.50]`,
+		`["country/USA","2021",0.00120]`,
+		`["country/USA","2022",12345678901234567]`,
+	} {
+		if !strings.Contains(jsonStr, want) {
+			t.Errorf("json.Marshal() = %s, want substring %s", jsonStr, want)
+		}
 	}
 }
