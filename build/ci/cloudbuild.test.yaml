@@ -60,34 +60,17 @@ steps:
         set -euo pipefail
         tmp=$(mktemp -d)
         trap 'rm -rf "$$tmp"' EXIT
-        mkdir -p "$$tmp/bin" "$$tmp/proto"
+        mkdir -p "$$tmp/work/internal/proto"
+        cp -R proto scripts "$$tmp/work/"
 
-        if ! command -v protoc-gen-grpc-gateway >/dev/null 2>&1; then
-          (cd /tmp && GOBIN="$$tmp/bin" go install github.com/grpc-ecosystem/grpc-gateway/v2/protoc-gen-grpc-gateway@v2.30.0)
-          export PATH="$$tmp/bin:$$PATH"
-        fi
-
-        protoc \
-          --proto_path=proto \
-          --go_out="paths=source_relative:$$tmp/proto" \
-          --go-grpc_out="paths=source_relative:$$tmp/proto" \
-          --go-grpc_opt=require_unimplemented_servers=false \
-          --experimental_allow_proto3_optional \
-          proto/*.proto proto/**/*.proto
-
-        protoc \
-          --proto_path=proto \
-          --grpc-gateway_out="paths=source_relative:$$tmp/proto" \
-          --grpc-gateway_opt=generate_unbound_methods=false \
-          --experimental_allow_proto3_optional \
-          proto/service/mixer.proto
+        "$$tmp/work/scripts/compile_protos.sh"
 
         failed=0
         while IFS= read -r -d '' rel; do
-          if ! diff -u "internal/proto/$$rel" "$$tmp/proto/$$rel"; then
+          if ! diff -u "internal/proto/$$rel" "$$tmp/work/internal/proto/$$rel"; then
             failed=1
           fi
-        done < <(find "$$tmp/proto" -type f -printf '%P\0' | sort -z)
+        done < <(find "$$tmp/work/internal/proto" -type f -printf '%P\0' | sort -z)
 
         if [[ "$$failed" -ne 0 ]]; then
           echo "ERROR: internal/proto/ is out of sync with proto/. Run ./scripts/compile_protos.sh and commit the changes." >&2
