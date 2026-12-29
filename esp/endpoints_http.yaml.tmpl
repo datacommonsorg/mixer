@@ -1,0 +1,79 @@
+# Copyright 2019 Google LLC
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     https://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+# This template is used to generate endpoints.yaml which is deployed to Cloud
+# Endpoints whenever http_proxy.proto is updated.
+
+# The configuration schema is defined by service.proto file
+# https://github.com/googleapis/googleapis/blob/master/google/api/service.proto
+type: google.api.Service
+config_version: 3
+
+# Name of the service configuration.
+name:
+
+# API title to appear in the user interface (Google Cloud Console).
+title:
+
+apis:
+  - name: datacommons.MixerHttpProxyService
+
+endpoints:
+- target:
+  name:
+
+backend:
+  rules:
+    # Route /mcp to the HTTP service on port 12346 (300s deadline).
+    - selector: "datacommons.MixerHttpProxyService.HttpProxy"
+      address: "http://127.0.0.1:12346"
+      path_translation: APPEND_PATH_TO_ADDRESS
+      deadline: 300
+      overrides_by_request_protocol:
+        http:
+          selector: "datacommons.MixerHttpProxyService.HttpProxy"
+          address: "http://127.0.0.1:12346"
+          path_translation: APPEND_PATH_TO_ADDRESS
+          protocol: "http/1.1"
+          deadline: 300
+    # Route /version to the HTTP service on port 12346 (60s deadline, no API key required).
+    - selector: "datacommons.MixerHttpProxyService.VersionProxy"
+      address: "http://127.0.0.1:12346"
+      path_translation: APPEND_PATH_TO_ADDRESS
+      deadline: 60
+      overrides_by_request_protocol:
+        http:
+          selector: "datacommons.MixerHttpProxyService.VersionProxy"
+          address: "http://127.0.0.1:12346"
+          path_translation: APPEND_PATH_TO_ADDRESS
+          protocol: "http/1.1"
+          deadline: 60
+    # Route all other Mixer REST and SDMX endpoints to the HTTP service on port 12346 (60s deadline).
+    - selector: "datacommons.MixerHttpProxyService.ApiProxy"
+      address: "http://127.0.0.1:12346"
+      path_translation: APPEND_PATH_TO_ADDRESS
+      deadline: 60
+      overrides_by_request_protocol:
+        http:
+          selector: "datacommons.MixerHttpProxyService.ApiProxy"
+          address: "http://127.0.0.1:12346"
+          path_translation: APPEND_PATH_TO_ADDRESS
+          protocol: "http/1.1"
+          deadline: 60
+
+usage:
+  rules:
+  # Only allow /version without an API key; all other routes require one.
+  - selector: "datacommons.MixerHttpProxyService.VersionProxy"
+    allow_unregistered_calls: true

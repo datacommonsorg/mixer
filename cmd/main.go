@@ -42,6 +42,7 @@ import (
 	"github.com/datacommonsorg/mixer/internal/server/datasources"
 	"github.com/datacommonsorg/mixer/internal/server/dispatcher"
 	"github.com/datacommonsorg/mixer/internal/server/healthcheck"
+	"github.com/datacommonsorg/mixer/internal/server/httpserver"
 	"github.com/datacommonsorg/mixer/internal/server/mcp"
 	"github.com/datacommonsorg/mixer/internal/server/redis"
 	"github.com/datacommonsorg/mixer/internal/server/remote"
@@ -648,7 +649,7 @@ func main() {
 			slog.Error("Error serving HTTP profile", "error", http.ListenAndServe(httpProfileFrom, nil))
 		}()
 	}
-	startMCPServer(ctx, agentSvc)
+	startHTTPServer(ctx, mixerServer, agentSvc, healthService)
 
 	slog.Info("About to listen")
 	// Listen on network
@@ -664,8 +665,14 @@ func main() {
 	}
 }
 
-// startMCPServer initializes and launches the Streamable HTTP MCP server on httpPort in a background goroutine.
-func startMCPServer(ctx context.Context, agentBackend mcp.AgentBackend) {
+// startHTTPServer initializes and launches Mixer's HTTP server (REST via grpc-gateway,
+// SDMX data streaming, MCP, and healthz) on httpPort in a background goroutine.
+func startHTTPServer(
+	ctx context.Context,
+	mixerServer pbs.MixerServer,
+	agentBackend mcp.AgentBackend,
+	healthService *healthcheck.HealthChecker,
+) {
 	mcpServer, err := mcp.NewDcMcpServer(ctx, agentBackend, &mcp.ServerOptions{
 		InstructionsDir: *mcpInstructionsDir,
 		SearchScope:     *mcpSearchScope,
@@ -677,23 +684,21 @@ func startMCPServer(ctx context.Context, agentBackend mcp.AgentBackend) {
 		os.Exit(1)
 	}
 
-	go func() {
-		slog.Info("Starting MCP HTTP server", "port", *httpPort, "defaultVersion", *mcpDefaultVersion, "enablePreview", *enableMcpPreview)
-		mux := http.NewServeMux()
-		handler := http.StripPrefix("/mcp", mcpServer)
-		mux.Handle("/mcp", handler)
-		mux.Handle("/mcp/", handler)
+	httpSrv, err := httpserver.NewServer(ctx, httpserver.Options{
+		Port:          *httpPort,
+		MixerServer:   mixerServer,
+		MCPHandler:    mcpServer,
+		HealthChecker: healthService,
+	})
+	if err != nil {
+		slog.Error("Failed to initialize HTTP server", "error", err)
+		os.Exit(1)
+	}
 
-		httpSrv := &http.Server{
-			Addr:              fmt.Sprintf(":%d", *httpPort),
-			Handler:           mux,
-			ReadHeaderTimeout: 10 * time.Second,
-			ReadTimeout:       30 * time.Second,
-			WriteTimeout:      300 * time.Second,
-			IdleTimeout:       120 * time.Second,
-		}
+	go func() {
+		slog.Info("Starting HTTP server", "port", *httpPort, "defaultVersion", *mcpDefaultVersion, "enablePreview", *enableMcpPreview)
 		if err := httpSrv.ListenAndServe(); err != nil {
-			slog.Error("Failed to start MCP HTTP server", "error", err)
+			slog.Error("Failed to start HTTP server", "error", err)
 		}
 	}()
 }
