@@ -36,13 +36,6 @@ Run the compilation script from the repo root. It checks `protoc` and automatica
 ./scripts/compile_protos.sh
 ```
 
-For linting, install `golangci-lint` as a one-time action:
-
-```bash
-cd ~/   # Be sure there is no go.mod in the local directory
-go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.3.0
-```
-
 ## Start Mixer as a gRPC server
 
 To run the Mixer with a default configuration, use the `run_server.sh` script:
@@ -251,6 +244,15 @@ GO_TEST_COVERAGE=1 ./run_test.sh
 This writes `coverage.out` and `coverage.xml` (without the generated code in `internal/proto`). Set `COVERAGE_BASE_BRANCH=master` to also print coverage of the lines you changed.
 
 ## Lint (Go)
+
+Install `golangci-lint` as a one-time action:
+
+```bash
+cd ~/   # Be sure there is no go.mod in the local directory
+go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.3.0
+```
+
+Then run:
 
 ```bash
 ./run_test.sh -l
