@@ -50,6 +50,34 @@ steps:
         ./scripts/check_flags.sh deploy/featureflags
     waitFor: ["lint"]
 
+  # Verify committed generated Go proto bindings match proto/ definitions.
+  - id: check-proto
+    name: gcr.io/datcom-ci/full-env:${_FULL_ENV_VERSION}
+    entrypoint: "bash"
+    args:
+      - -c
+      - |
+        set -euo pipefail
+        tmp=$(mktemp -d)
+        trap 'rm -rf "$$tmp"' EXIT
+        mkdir -p "$$tmp/work/internal/proto"
+        cp -R proto scripts "$$tmp/work/"
+
+        "$$tmp/work/scripts/compile_protos.sh"
+
+        failed=0
+        while IFS= read -r -d '' rel; do
+          if ! diff -u "internal/proto/$$rel" "$$tmp/work/internal/proto/$$rel"; then
+            failed=1
+          fi
+        done < <(find "$$tmp/work/internal/proto" -type f -printf '%P\0' | sort -z)
+
+        if [[ "$$failed" -ne 0 ]]; then
+          echo "ERROR: internal/proto/ is out of sync with proto/. Run ./scripts/compile_protos.sh and commit the changes." >&2
+          exit 1
+        fi
+    waitFor: ["-"]
+
   - id: test
     name: gcr.io/datcom-ci/full-env:${_FULL_ENV_VERSION}
     env:

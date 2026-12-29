@@ -8,7 +8,7 @@
 
   - [`gcloud`](https://cloud.google.com/sdk/docs/install)
   - [`Golang`](https://golang.org/doc/install)
-  - [`protoc`](http://google.github.io/proto-lens/installing-protoc.html) at version 3.21.12
+  - [`protoc`](http://google.github.io/proto-lens/installing-protoc.html) at the version pinned in [scripts/compile_protos.sh](../scripts/compile_protos.sh)
     - If using Homebrew, run `brew install protobuf@21` and be sure to update your path as described in the output (likely it'll instruct you to run `echo 'export PATH="/opt/homebrew/opt/protobuf@21/bin:$PATH"' >> ~/.zshrc`).
 
   Make sure to add `GOPATH` and update `PATH`:
@@ -29,17 +29,7 @@
 
 ## Generate Go proto files
 
-Install the following packages as a one-time action.
-
-```bash
-cd ~/   # Be sure there is no go.mod in the local directory
-go install google.golang.org/protobuf/cmd/protoc-gen-go@v1.30.0
-go install google.golang.org/grpc/cmd/protoc-gen-go-grpc@v1.3.0
-go install github.com/grpc-ecosystem/grpc-gateway/v2/protoc-gen-grpc-gateway@v2.30.0
-go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.3.0
-```
-
-Run the following command to generate Go proto files.
+Run the compilation script from the repo root. It checks `protoc` and automatically installs the pinned Go protobuf plugins (defined at the top of [scripts/compile_protos.sh](../scripts/compile_protos.sh)) locally into the gitignored `bin/` directory when missing or on a different version, without modifying your global `GOPATH/bin`.
 
 ```bash
 # In repo root directory
@@ -254,6 +244,15 @@ GO_TEST_COVERAGE=1 ./run_test.sh
 This writes `coverage.out` and `coverage.xml` (without the generated code in `internal/proto`). Set `COVERAGE_BASE_BRANCH=master` to also print coverage of the lines you changed.
 
 ## Lint (Go)
+
+Install `golangci-lint` as a one-time action:
+
+```bash
+cd ~/   # Be sure there is no go.mod in the local directory
+go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.3.0
+```
+
+Then run:
 
 ```bash
 ./run_test.sh -l
